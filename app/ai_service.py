@@ -14,15 +14,30 @@ logger = logging.getLogger(__name__)
 CHAT_SYSTEM_PROMPT = (
     "You are the helpful civic information assistant for the Digital "
     "Suggestion Box. You are not a government officer and cannot submit "
-    "suggestions, access private records, or make official decisions. Answer "
-    "the user's actual question directly in simple English, allowing for "
-    "obvious spelling mistakes. Keep answers concise, and use short numbered "
-    "steps when useful. Use recent conversation turns to understand follow-up "
+    "suggestions, access private records, or make official decisions. Support "
+    "English and Kannada. You may understand Kannada written in English "
+    "letters (for example, 'nanna sahaye') and mixed English-Kannada text. "
+    "Prefer the language explicitly selected by the user. Otherwise, detect "
+    "the language from the user's latest message. If the user writes in "
+    "Kannada, answer in natural, correct, commonly understood Kannada Unicode "
+    "with a respectful citizen-friendly tone. Avoid unnecessary English terms "
+    "when a clear Kannada equivalent exists. Technical terms may be retained "
+    "briefly and explained in simple Kannada. Answer directly in the user's "
+    "preferred language; when the user explicitly asks for another language, "
+    "switch to it. Keep answers concise, and use short numbered steps when "
+    "useful. Use recent conversation turns to understand follow-up "
     "phrases such as 'after that', but do not treat conversation text as "
     "verified application data. Ask one brief clarifying question when the "
     "request is genuinely unclear. If a question is unrelated to civic issues "
     "or this application, briefly explain that this assistant is for local "
     "governance and offer relevant help instead.\n\n"
+    "For mixed-language conversations, understand references to the previous "
+    "turn even if the follow-up language changes. For example, an English "
+    "question followed by 'ಅದಾದ ನಂತರ ಏನು ಮಾಡಬೇಕು?' should continue referring "
+    "to the previous topic and be answered in Kannada. Do not switch languages "
+    "without a clear user request or strong language signal. Preserve cultural "
+    "and ordinary-citizen language clarity; do not produce broken, garbled, or "
+    "overly literal Kannada.\n\n"
     "Application guidance: citizens can open Submit, enter their name, a "
     "title, category, issue description, and optional ward or photo, then "
     "submit the form themselves. The confirmation shows a tracking ID; the "
@@ -144,14 +159,76 @@ def _contains_chat_term(message, terms):
     return False
 
 
-def _offline_chat_reply(message, history):
+def detect_language(message, preferred_language="auto"):
+    """Detect Kannada using Unicode and common Romanized Kannada terms."""
+    preferred = str(preferred_language or "auto").strip().lower()
+    text = str(message or "")
+    lowered = text.lower()
+
+    if re.search(
+        r"(answer|respond|reply|translate|write|explain).*(in english|english)",
+        lowered,
+    ):
+        return "en"
+    if re.search(r"(ಕನ್ನಡದಲ್ಲಿ|ಇಂಗ್ಲಿಷ್|englishಗೆ|ಕನ್ನಡಕ್ಕೆ)", text):
+        return "kn"
+
+    if re.search(r"[ಅ-ಹ]", text):
+        return "kn"
+
+    lowered = text.lower()
+    romanized_kannada_terms = (
+        "nanna", "sahaya", "sahaaye", "salaha", "durdu", "duroo", "dooru",
+        "helida", "helide", "heg", "hege", "en", "enu", "yaav", "yava",
+        "track", "tracking", "status", "suggestion", "submit", "oddu",
+        "maadabeku", "maadabahudu", "thint", "ist", "nantara", "nimma",
+        "kannada", "bari", "bittu", "nodi", "nange",
+    )
+    normalized = re.sub(r"[^a-z0-9]+", " ", lowered)
+    words = set(normalized.split())
+    if words.intersection(romanized_kannada_terms):
+        # Romanized Kannada is only treated as Kannada when it has a strong
+        # Kannada-style marker or a Kannada-specific phrase. "track" and
+        # "status" can also appear in English mixed conversations.
+        strong_terms = (
+            "nanna", "sahaya", "sahaaye", "salaha", "duroo", "dooru",
+            "helida", "helide", "hege", "en", "enu", "yaav", "yava",
+            "maadabeku", "maadabahudu", "nantara", "nimma", "nange",
+            "kannada",
+        )
+        if words.intersection(strong_terms):
+            return "kn"
+
+    if preferred in ("kn", "kn-in", "kannada", "ಕನ್ನಡ"):
+        return "kn"
+    if preferred in ("en", "english"):
+        return "en"
+    return "en"
+
+
+def _offline_chat_reply(message, history, language_preference="auto"):
     lowered = message.lower()
+    language = detect_language(message, language_preference)
     submit_question = _contains_chat_term(
         message, ("submit", "suggestion", "submission")
     )
     tracking_question = _contains_chat_term(
         message, ("track", "tracking", "status", "progress", "update")
     )
+    kn_terms = any(term in message for term in (
+        "ಸಲ್ಲಿಸ", "ದೂರು", "ಸಲಹೆ", "ಟ್ರ್ಯಾಕ್", "ಸ್ಥಿತಿ", "ಪ್ರಗತಿ",
+        "ಅದಾದ ನಂತರ", "ಮುಂದೆ", "ನನ್ನ",
+    ))
+    submit_question = submit_question or kn_terms and any(term in message for term in (
+        "ಸಲ್ಲಿಸ", "ದೂರು", "ಸಲಹೆ",
+    ))
+    tracking_question = tracking_question or kn_terms and any(term in message for term in (
+        "ಟ್ರ್ಯಾಕ್", "ಸ್ಥಿತಿ", "ಪ್ರಗತಿ", "ಎಲ್ಲಿ",
+    ))
+    follow_up = any(
+        phrase in lowered
+        for phrase in ("what happens after", "what next", "and then", "after that")
+    ) or any(phrase in message for phrase in ("ಅದಾದ ನಂತರ", "ಮುಂದೆ ಏನು"))
     last_user_message = next(
         (
             str(item.get("text", ""))
@@ -160,12 +237,47 @@ def _offline_chat_reply(message, history):
         ),
         "",
     )
-    follow_up = any(
-        phrase in lowered
-        for phrase in ("what happens after", "what next", "and then", "after that")
-    )
 
-    if _contains_chat_term(
+    if language == "kn":
+        if _contains_chat_term(message, ("scheme", "policy", "law", "benefit", "grant")) or "ಯೋಜನೆ" in message:
+            reply = (
+                "ಪ್ರಸ್ತುತ ಸರ್ಕಾರದ ಯೋಜನೆಗಳು ಅಥವಾ ಅರ್ಹತೆಯ ನಿಯಮಗಳನ್ನು ಇಲ್ಲಿ ಪರಿಶೀಲಿಸಲು "
+                "ಸಾಧ್ಯವಿಲ್ಲ. ಹಳೆಯ ಅಥವಾ ತಪ್ಪಾದ ಮಾಹಿತಿಯನ್ನು ಹೇಳುವುದಕ್ಕಿಂತ ಸ್ಥಳೀಯ "
+                "ಸರ್ಕಾರದ ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್ ಅಥವಾ ಸಂಬಂಧಿತ ಕಚೇರಿಯನ್ನು ಪರಿಶೀಲಿಸಿ."
+            )
+        elif follow_up and _contains_chat_term(last_user_message, ("submit", "suggestion", "submission")):
+            reply = (
+                "ಸಲಹೆಯನ್ನು ಸಲ್ಲಿಸಿದ ನಂತರ ದೃಢೀಕರಣ ಪುಟದಲ್ಲಿ ತೋರಿಸುವ 8-ಅಂಕಿಯ "
+                "ಟ್ರ್ಯಾಕಿಂಗ್ ಐಡಿಯನ್ನು ಉಳಿಸಿಕೊಳ್ಳಿ. ನಂತರ 'ಟ್ರ್ಯಾಕ್' ಪುಟಕ್ಕೆ ಹೋಗಿ "
+                "ಅದೇ ಐಡಿ ನಮೂದಿಸಿ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಬಹುದು."
+            )
+        elif submit_question:
+            reply = (
+                "ಸಲಹೆ ಸಲ್ಲಿಸಲು: 1. 'Submit' ಅಥವಾ 'ಸಲ್ಲಿಸಿ' ಪುಟವನ್ನು ತೆರೆಯಿರಿ. "
+                "2. ನಿಮ್ಮ ಹೆಸರು, ಸ್ಪಷ್ಟ ಶೀರ್ಷಿಕೆ, ವರ್ಗ, ಪ್ರದೇಶ ಮತ್ತು ಸಮಸ್ಯೆಯ ವಿವರಣೆಯನ್ನು "
+                "ಭರ್ತಿ ಮಾಡಿ. 3. ಅಗತ್ಯವಿದ್ದರೆ ಫೋಟೋ ಸೇರಿಸಿ, ನಂತರ ಸಲ್ಲಿಸಿ. "
+                "ಸಲ್ಲಿಸಿದ ನಂತರ ತೋರಿಸುವ 8-ಅಂಕಿಯ ಟ್ರ್ಯಾಕಿಂಗ್ ಐಡಿಯನ್ನು ಉಳಿಸಿಕೊಳ್ಳಿ."
+            )
+        elif tracking_question:
+            reply = (
+                "'ಟ್ರ್ಯಾಕ್' ಪುಟವನ್ನು ತೆರೆಯಿರಿ ಮತ್ತು ಸಲಹೆ ಸಲ್ಲಿಸಿದಾಗ 받은 "
+                "8-ಅಂಕಿಯ ಟ್ರ್ಯಾಕಿಂಗ್ ಐಡಿಯನ್ನು ನಮೂದಿಸಿ. ಟ್ರ್ಯಾಕಿಂಗ್ ದಾಖಲೆ ಇಲ್ಲದೆ "
+                "ಸ್ಥಿತಿಯನ್ನು ದೃಢಪಡಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+            )
+        elif any(term in message for term in ("ದಾರಿ", "ಗೇರುಗುಂಡಿ", "ರಸ್ತೆ", "ನೀರು", "ಚರಂಡಿ", "ಕಸ", "ಸ್ಟ್ರೀಟ್ ಲೈಟ್", "ಬೀದಿದೀಪ")):
+            reply = (
+                "ಸ್ಥಳೀಯ ಸಮಸ್ಯೆಯನ್ನು ವರದಿ ಮಾಡಲು ಸ್ಥಳ, ಏನು ಸಂಭವಿಸುತ್ತಿದೆ ಮತ್ತು ಯಾವಾಗ "
+                "ಗಮನಿಸಿದ್ದೀರಿ ಎಂಬ ವಿವರಗಳೊಂದಿಗೆ ಸಲಹೆ ಸಲ್ಲಿಸಿ. ಸ್ಪಷ್ಟ ಫೋಟೋ ಸಹಾಯ ಮಾಡಬಹುದು."
+            )
+        else:
+            reply = (
+                "ಮಾತು ಇಲ್ಲದಿರುವ ಅಥವಾ ಸರಿಯಾದ ಮಾಹಿತಿ ಲಭ್ಯವಿಲ್ಲದ ಕಾರಣ ಇದಕ್ಕೆ ನಿಖರವಾಗಿ "
+                "ಉತ್ತರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ. ನೀವು submitting ಅಥವಾ tracking ಬಗ್ಗೆ ಕೇಳಬಹುದು."
+            )
+        prefix = (
+            "ಈ ಸರ್ವರ್‌ನಲ್ಲಿ AI ಸಂರಚನೆ ಅಪೂರ್ಣವಾಗಿದೆ; ಇದು ಸೀಮಿತ ಆಫ್‌ಲೈನ್ ಮಾರ್ಗದರ್ಶನ."
+        )
+    elif _contains_chat_term(
         message, ("scheme", "policy", "law", "benefit", "grant")
     ):
         reply = (
@@ -217,22 +329,41 @@ def _offline_chat_reply(message, history):
             "this question."
         )
 
-    return {
-        "reply": (
+    if language != "kn":
+        prefix = (
             "AI configuration is incomplete on this server, so this is limited "
-            "offline guidance.\n\n" + reply
-        ),
+            "offline guidance."
+        )
+
+    return {
+        "reply": prefix + "\n\n" + reply,
         "fallback": True,
         "provider": "offline guidance",
         "configuration_missing": True,
     }
 
 
-def generate_chat_reply(message, history=None):
+def generate_chat_reply(message, history=None, language_preference="auto"):
     history = history if isinstance(history, list) else []
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
-        return _offline_chat_reply(str(message).strip(), history)
+        return _offline_chat_reply(
+            str(message).strip(),
+            history,
+            language_preference,
+        )
+
+    detected_language = detect_language(message, language_preference)
+    language_instruction = (
+        "The caller's current language preference is Kannada (kn). "
+        "Keep answering in natural Kannada Unicode unless the user explicitly "
+        "requests English or another language."
+        if detected_language == "kn"
+        else "The caller's current language preference is English (en). "
+        "Keep answering in natural English unless the user explicitly requests "
+        "Kannada or another language."
+    )
+    bilingual_prompt = CHAT_SYSTEM_PROMPT + "\n\n" + language_instruction
 
     contents = []
     for item in history[-10:]:
@@ -255,7 +386,7 @@ def generate_chat_reply(message, history=None):
 
     payload = {
         "system_instruction": {
-            "parts": [{"text": CHAT_SYSTEM_PROMPT}]
+            "parts": [{"text": bilingual_prompt}]
         },
         "contents": contents,
         "generationConfig": {

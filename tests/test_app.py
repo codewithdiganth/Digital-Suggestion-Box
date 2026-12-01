@@ -159,6 +159,74 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertIn("configuration is incomplete", payload["reply"])
         self.assertIn("tracking id", payload["reply"].lower())
 
+    def test_citizen_chat_ui_has_kannada_selector_and_font(self):
+        response = self.client.get("/")
+        html = response.get_data(as_text=True)
+        self.assertIn('id="ai-chat-language"', html)
+        self.assertIn('<option value="kn">ಕನ್ನಡ</option>', html)
+        self.assertIn('id="ai-chat-loading-text"', html)
+        self.assertIn('Noto+Sans+Kannada', html)
+        self.assertIn("ಕಳುಹಿಸಿ", html)
+
+    def test_ai_chat_offline_supports_kannada_and_language_preference(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            kannada = self.client.post(
+                "/api/ai/chat",
+                json={
+                    "message": "ನಾನು ದೂರು ಹೇಗೆ ಸಲ್ಲಿಸಬಹುದು?",
+                    "language": "auto",
+                },
+            )
+            romanized = self.client.post(
+                "/api/ai/chat",
+                json={
+                    "message": "Nanna doru heg submit maadabeku?",
+                    "language": "auto",
+                },
+            )
+            selected = self.client.post(
+                "/api/ai/chat",
+                json={
+                    "message": "How do I submit a suggestion?",
+                    "language": "kn",
+                },
+            )
+
+        self.assertEqual(kannada.status_code, 200)
+        kannada_payload = kannada.get_json()
+        self.assertEqual(kannada_payload["language"], "kn")
+        self.assertIn("ಸಲ್ಲ", kannada_payload["reply"])
+
+        romanized_payload = romanized.get_json()
+        self.assertEqual(romanized_payload["language"], "kn")
+        self.assertIn("ಸಲಹೆ", romanized_payload["reply"])
+
+        selected_payload = selected.get_json()
+        self.assertEqual(selected_payload["language"], "kn")
+        self.assertIn("ಸಲ್ಲ", selected_payload["reply"])
+
+    def test_ai_chat_kannada_followup_after_english_and_mixed_context(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            first = self.client.post(
+                "/api/ai/chat",
+                json={
+                    "message": "How do I submit a suggestion?",
+                    "language": "auto",
+                },
+            )
+            follow_up = self.client.post(
+                "/api/ai/chat",
+                json={
+                    "message": "ಅದಾದ ನಂತರ ಏನು ಮಾಡಬೇಕು?",
+                    "language": "auto",
+                },
+            )
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(follow_up.get_json()["language"], "kn")
+        reply = follow_up.get_json()["reply"]
+        self.assertIn("ಟ್ರ್ಯಾಕಿಂಗ್ ಐಡಿ", reply)
+
     def test_ai_chat_offline_understands_common_requests_and_followups(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
             submit = self.client.post(
@@ -269,7 +337,11 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
                 return_value=mock_response,
             ) as urlopen,
         ):
-            result = generate_chat_reply("What happens after that?", history)
+            result = generate_chat_reply(
+                "What happens after that?",
+                history,
+                language_preference="en",
+            )
 
         payload = json.loads(urlopen.call_args.args[0].data)
         self.assertEqual(result["reply"], "Open the Submit page.")
@@ -287,6 +359,8 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         )
         self.assertIn("Never invent", payload["system_instruction"]["parts"][0]["text"])
         self.assertIn("Received", payload["system_instruction"]["parts"][0]["text"])
+        self.assertIn("Kannada", payload["system_instruction"]["parts"][0]["text"])
+        self.assertIn("ಅದಾದ ನಂತರ", payload["system_instruction"]["parts"][0]["text"])
         self.assertEqual(payload["generationConfig"]["temperature"], 0.2)
 
     def test_gemini_chat_timeout_returns_clear_fallback(self):

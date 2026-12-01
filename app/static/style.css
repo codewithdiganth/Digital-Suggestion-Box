@@ -16,7 +16,7 @@ body {
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    font-family: "DM Sans", Arial, sans-serif;
+    font-family: "DM Sans", "Noto Sans Kannada", Arial, sans-serif;
     color: var(--ink);
     background: var(--cream);
     line-height: 1.6;
@@ -345,28 +345,41 @@ a { color: inherit; }
 .ai-chat-header button { border: 0; background: none; color: white; font-size: 24px; cursor: pointer; }
 .ai-chat-header-actions { display: flex; align-items: center; }
 .ai-chat-header-actions button { width: 32px; height: 32px; display: grid; place-items: center; }
+.ai-chat-language {
+    min-height: 48px; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: white;
+}
+.ai-chat-language label { font-size: 12px; font-weight: 800; }
+.ai-chat-language select {
+    max-width: 150px; height: 32px; border: 1px solid #ccd5cd; border-radius: 100px;
+    background: white; color: var(--ink); padding: 0 28px 0 10px;
+    font: 12px "DM Sans", "Noto Sans Kannada", sans-serif;
+}
 .ai-chat-messages { flex: 1; overflow-y: auto; padding: 16px; background: #f7f8f2; }
 .ai-message {
     max-width: 84%; margin-bottom: 10px; padding: 11px 13px;
     border-radius: 12px; font-size: 13px; line-height: 1.55; white-space: pre-wrap;
+    font-family: "DM Sans", "Noto Sans Kannada", Arial, sans-serif;
 }
 .ai-message.assistant { background: white; border: 1px solid var(--line); border-top-left-radius: 4px; }
 .ai-message.error { background: #fff3f0; border: 1px solid #e8b6a9; color: #742d20; }
 .ai-message.user { margin-left: auto; background: var(--green); color: white; border-bottom-right-radius: 4px; }
-.ai-chat-loading { height: 28px; display: flex; align-items: center; gap: 5px; padding: 0 16px; background: #f7f8f2; }
+.ai-chat-loading { height: 32px; display: flex; align-items: center; gap: 5px; padding: 0 16px; background: #f7f8f2; }
 .ai-chat-loading[hidden] { display: none; }
+.ai-chat-loading small { margin-left: 4px; color: var(--muted); font-size: 11px; }
 .ai-chat-loading span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: ai-pulse 1s infinite alternate; }
 .ai-chat-loading span:nth-child(2) { animation-delay: .2s; }
 .ai-chat-loading span:nth-child(3) { animation-delay: .4s; }
 @keyframes ai-pulse { to { transform: translateY(-4px); opacity: .45; } }
-.ai-chat-form { display: grid; grid-template-columns: 1fr 42px; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
+.ai-chat-form { display: grid; grid-template-columns: 1fr 68px; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
 .ai-chat-form input {
     min-width: 0; height: 42px; border: 1px solid #ccd5cd; border-radius: 100px;
-    padding: 0 14px; font: 13px "DM Sans";
+    padding: 0 14px; font: 13px "DM Sans", "Noto Sans Kannada", sans-serif;
 }
 .ai-chat-form button {
-    width: 42px; height: 42px; border: 0; border-radius: 50%;
-    background: var(--lime); color: var(--green-dark); font-size: 18px; cursor: pointer;
+    width: 68px; height: 42px; border: 0; border-radius: 100px;
+    background: var(--lime); color: var(--green-dark); font-size: 12px;
+    font-family: "DM Sans", "Noto Sans Kannada", sans-serif; font-weight: 800; cursor: pointer;
 }
 .ai-draft-panel {
     display: grid; grid-template-columns: 1fr auto; gap: 10px 16px;

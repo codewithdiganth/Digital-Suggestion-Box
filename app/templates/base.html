@@ -9,7 +9,7 @@
     <title>{% block title %}Digital Suggestion Box{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -77,9 +77,17 @@
             <div class="ai-chat-header">
                 <div><span class="ai-status-dot"></span><strong>Civic AI Assistant</strong></div>
                 <div class="ai-chat-header-actions">
-                    <button type="button" id="ai-chat-new" aria-label="Start new conversation" title="New conversation">↻</button>
-                    <button type="button" id="ai-chat-close" aria-label="Close assistant">×</button>
+                    <button type="button" id="ai-chat-new" aria-label="Clear conversation" title="Clear conversation">↻</button>
+                    <button type="button" id="ai-chat-close" aria-label="Close assistant" title="Close assistant">×</button>
                 </div>
+            </div>
+            <div class="ai-chat-language">
+                <label for="ai-chat-language">Assistant language</label>
+                <select id="ai-chat-language" aria-label="Assistant language">
+                    <option value="auto">Auto / ಸ್ವಯಂ</option>
+                    <option value="en">English</option>
+                    <option value="kn">ಕನ್ನಡ</option>
+                </select>
             </div>
             <div class="ai-chat-messages" id="ai-chat-messages" aria-live="polite">
                 <div class="ai-message assistant">
@@ -87,12 +95,12 @@
                 </div>
             </div>
             <div class="ai-chat-loading" id="ai-chat-loading" hidden>
-                <span></span><span></span><span></span>
+                <span></span><span></span><span></span><small id="ai-chat-loading-text">Thinking…</small>
             </div>
             <form class="ai-chat-form" id="ai-chat-form">
                 <label class="sr-only" for="ai-chat-input">Ask the civic assistant</label>
                 <input id="ai-chat-input" name="message" maxlength="1000" placeholder="Ask about a civic issue..." autocomplete="off" required>
-                <button type="submit" aria-label="Send message">→</button>
+                <button type="submit" aria-label="Send message"><span id="ai-chat-send-text">Send</span></button>
             </form>
         </div>
     </aside>
@@ -117,9 +125,64 @@
             const chatInput = document.getElementById('ai-chat-input');
             const chatMessages = document.getElementById('ai-chat-messages');
             const chatLoading = document.getElementById('ai-chat-loading');
+            const chatLanguage = document.getElementById('ai-chat-language');
+            const chatLoadingText = document.getElementById('ai-chat-loading-text');
+            const chatSendText = document.getElementById('ai-chat-send-text');
             const chatSendButton = chatForm.querySelector('button[type="submit"]');
             const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
             let chatPending = false;
+
+            const chatLabels = {
+                en: {
+                    toggle: 'AI Civic Assistant',
+                    heading: 'Civic AI Assistant',
+                    greeting: 'Hello! I can help you describe a civic issue or understand how to submit or track a suggestion.',
+                    placeholder: 'Ask about a civic issue...',
+                    send: 'Send',
+                    loading: 'Thinking…',
+                    clear: 'Clear conversation',
+                    close: 'Close assistant',
+                    reset: 'Hello! This is a new conversation. How can I help with a local civic issue?',
+                    resetError: 'Could not start a new conversation.',
+                    responseError: 'The assistant could not respond. Please try again.',
+                    emptyResponse: 'The assistant returned an empty response.',
+                    connectionError: 'The assistant could not connect. Check your connection and try again.',
+                },
+                kn: {
+                    toggle: 'AI ನಗರಸೇವಾ ಸಹಾಯಕ',
+                    heading: 'ನಗರಸೇವಾ AI ಸಹಾಯಕ',
+                    greeting: 'ನಮಸ್ಕಾರ! ಸ್ಥಳೀಯ ಸಮಸ್ಯೆಯನ್ನು ವಿವರಿಸಲು ಅಥವಾ ಸಲಹೆ ಸಲ್ಲಿಸುವುದು ಮತ್ತು ಸ್ಥಿತಿ ಪರಿಶೀಲಿಸುವುದು ಹೇಗೆಂದು ತಿಳಿಸಲು ನಾನು ಸಹಾಯ ಮಾಡಬಹುದು.',
+                    placeholder: 'ನಗರಸೇವಾ ಸಮಸ್ಯೆಯ ಬಗ್ಗೆ ಕೇಳಿ...',
+                    send: 'ಕಳುಹಿಸಿ',
+                    loading: 'ಉತ್ತರ ತಯಾರಿಸುತ್ತಿದೆ…',
+                    clear: 'ಸಂವಾದವನ್ನು ಅಳಿಸಿ',
+                    close: 'ಸಹಾಯಕವನ್ನು ಮುಚ್ಚಿ',
+                    reset: 'ಇದು ಹೊಸ ಸಂವಾದ. ಸ್ಥಳೀಯ ನಗರಸೇವಾ ಸಮಸ್ಯೆಗೆ ನೀವು ನನಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?',
+                    resetError: 'ಹೊಸ ಸಂವಾದವನ್ನು ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
+                    responseError: 'ಸಹಾಯಕ ಉತ್ತರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+                    emptyResponse: 'ಸಹಾಯಕ ಖಾಲಿ ಉತ್ತರವನ್ನು ನೀಡಿದ್ದಾರೆ.',
+                    connectionError: 'ಸಹಾಯಕಕ್ಕೆ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+                }
+            };
+
+            const applyChatLanguage = (language) => {
+                const isKannada = language === 'kn';
+                const labels = isKannada ? chatLabels.kn : chatLabels.en;
+                chatToggle.querySelector('strong').textContent = labels.toggle;
+                document.querySelector('.ai-chat-header strong').textContent = labels.heading;
+                chatInput.placeholder = labels.placeholder;
+                chatSendText.textContent = labels.send;
+                chatLoadingText.textContent = labels.loading;
+                chatNew.setAttribute('aria-label', labels.clear);
+                chatNew.title = labels.clear;
+                chatClose.setAttribute('aria-label', labels.close);
+                chatClose.title = labels.close;
+                chatSendButton.setAttribute('aria-label', labels.send);
+            };
+
+            chatLanguage.addEventListener('change', () => {
+                applyChatLanguage(chatLanguage.value);
+            });
 
             const setChatOpen = (open) => {
                 chatPanel.hidden = !open;
@@ -152,6 +215,7 @@
             chatClose.addEventListener('click', () => setChatOpen(false));
             chatNew.addEventListener('click', async () => {
                 if (chatPending) return;
+                const labels = chatLanguage.value === 'kn' ? chatLabels.kn : chatLabels.en;
                 chatPending = true;
                 chatInput.disabled = true;
                 chatSendButton.disabled = true;
@@ -164,10 +228,10 @@
                             'X-CSRFToken': csrfToken
                         }
                     });
-                    await readChatResponse(response, 'Could not start a new conversation.');
+                    await readChatResponse(response, labels.resetError);
                     chatMessages.replaceChildren();
                     appendChatMessage(
-                        'Hello! This is a new conversation. How can I help with a local civic issue?',
+                        labels.reset,
                         'assistant'
                     );
                     chatInput.value = '';
@@ -187,6 +251,7 @@
                 if (chatPending) return;
                 const message = chatInput.value.trim();
                 if (!message) return;
+                const labels = chatLanguage.value === 'kn' ? chatLabels.kn : chatLabels.en;
 
                 chatPending = true;
                 chatInput.disabled = true;
@@ -203,19 +268,25 @@
                             'Content-Type': 'application/json',
                             'X-CSRFToken': csrfToken
                         },
-                        body: JSON.stringify({ message })
+                        body: JSON.stringify({
+                            message,
+                            language: chatLanguage.value
+                        })
                     });
                     const data = await readChatResponse(
                         response,
-                        'The assistant could not respond. Please try again.'
+                        labels.responseError
                     );
-                    appendChatMessage(data.reply || 'The assistant returned an empty response.', 'assistant');
+                    if (chatLanguage.value === 'auto') {
+                        applyChatLanguage(data.language === 'kn' ? 'kn' : 'en');
+                    }
+                    appendChatMessage(data.reply || labels.emptyResponse, 'assistant');
                 } catch (error) {
                     if (!chatInput.value) chatInput.value = message;
                     appendChatMessage(
                         error instanceof TypeError
-                            ? 'The assistant could not connect. Check your connection and try again.'
-                            : error.message || 'The assistant could not respond. Please try again.',
+                            ? labels.connectionError
+                            : error.message || labels.responseError,
                         'error'
                     );
                 } finally {

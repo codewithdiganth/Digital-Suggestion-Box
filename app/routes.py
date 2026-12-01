@@ -26,6 +26,7 @@ from app import db, csrf
 from app.account_service import create_public_user_id
 from app.ai_service import (
     check_ai_rate_limit,
+    detect_language,
     generate_chat_reply,
     generate_suggestion_draft,
     generate_priority_recommendation,
@@ -498,6 +499,16 @@ def register_routes(app):
             return jsonify({
                 "error": "Please keep your message under 1000 characters."
             }), 400
+        raw_language = data.get("language", "auto")
+        language_preference = (
+            raw_language.strip().lower()
+            if isinstance(raw_language, str)
+            else "auto"
+        )
+        if language_preference not in ("auto", "en", "kn"):
+            language_preference = "auto"
+        session["ai_chat_language"] = language_preference
+        resolved_language = detect_language(message, language_preference)
 
         client_key = session.get("_ai_chat_client")
         if not client_key:
@@ -533,7 +544,8 @@ def register_routes(app):
             r"\b(track(?:ing)?|status|progress|update|chang(?:e|ed)|"
             r"resolv(?:e|ed)|solved|done|complete(?:d)?|finished)\b|"
             r"\b(?:where is|where's|what happened to|how is)\s+"
-            r"(?:my\s+|the\s+|this\s+)?(?:suggestion|request|issue)\b",
+            r"(?:my\s+|the\s+|this\s+)?(?:suggestion|request|issue)\b|"
+            r"(?:ಟ್ರ್ಯಾಕ್|ಟ್ರ್ಯಾಕಿಂಗ್|ಸ್ಥಿತಿ|ಪ್ರಗತಿ|ಎಲ್ಲಿ|ಅಪ್‌ಡೇಟ್)",
             message,
             re.IGNORECASE,
         )
@@ -561,6 +573,9 @@ def register_routes(app):
                     "reply": (
                         "I couldn’t find a suggestion with that tracking ID. "
                         "Please check the 8 digits and try again."
+                        if resolved_language == "en"
+                        else "ಆ ಟ್ರ್ಯಾಕಿಂಗ್ ಐಡಿಯಲ್ಲಿ ಯಾವುದೇ ಸಲಹೆ ಸಿಗಲಿಲ್ಲ. "
+                        "8 ಅಂಕಿಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
                     ),
                     "fallback": True,
                     "provider": "application database",
@@ -572,6 +587,10 @@ def register_routes(app):
                         f"{suggestion.tracking_id} is {suggestion.status}. "
                         "For the latest update, open the Track page and enter "
                         "your ID."
+                        if resolved_language == "en"
+                        else f"ಟ್ರ್ಯಾಕಿಂಗ್ ಐಡಿ {suggestion.tracking_id} "
+                        f"ಅವರ ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ {suggestion.status}. ಇತ್ತೀಚಿನ "
+                        "ನವೀಕರಣಕ್ಕಾಗಿ 'ಟ್ರ್ಯಾಕ್' ಪುಟದಲ್ಲಿ ನಿಮ್ಮ ಐಡಿ ನಮೂದಿಸಿ."
                     ),
                     "fallback": True,
                     "provider": "application database",
@@ -581,12 +600,19 @@ def register_routes(app):
                 "reply": (
                     "I can check the current status from the application "
                     "record. Please send the suggestion’s 8-digit tracking ID."
+                    if resolved_language == "en"
+                    else "ಅಪ್ಲಿಕೇಶನ್ ದಾಖಲೆಯಿಂದ ಪ್ರಸ್ತುತ ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಬಹುದು. "
+                    "ದಯವಿಟ್ಟು ನಿಮ್ಮ 8-ಅಂಕಿಯ ಟ್ರ್ಯಾಕಿಂಗ್ ಐಡಿ পাঠಿಸಿ."
                 ),
                 "fallback": True,
                 "provider": "application database",
             }
         else:
-            result = generate_chat_reply(message, history)
+            result = generate_chat_reply(
+                message,
+                history,
+                language_preference,
+            )
 
         if result.get("error"):
             return jsonify({"error": result["reply"]}), 502
@@ -604,6 +630,7 @@ def register_routes(app):
             "reply": result["reply"],
             "fallback": result["fallback"],
             "provider": result["provider"],
+            "language": resolved_language,
             "configuration_missing": result.get("configuration_missing", False),
         })
 
@@ -611,6 +638,7 @@ def register_routes(app):
     def ai_chat_reset():
         session.pop("ai_chat_history", None)
         session.pop("_ai_chat_client", None)
+        session.pop("ai_chat_language", None)
         return jsonify({"message": "A new conversation has started."}), 200
 
     @app.route("/api/ai/suggestion-draft", methods=["POST"])
