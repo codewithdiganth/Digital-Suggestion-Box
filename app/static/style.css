@@ -351,6 +351,7 @@ a { color: inherit; }
     border-radius: 12px; font-size: 13px; line-height: 1.55; white-space: pre-wrap;
 }
 .ai-message.assistant { background: white; border: 1px solid var(--line); border-top-left-radius: 4px; }
+.ai-message.error { background: #fff3f0; border: 1px solid #e8b6a9; color: #742d20; }
 .ai-message.user { margin-left: auto; background: var(--green); color: white; border-bottom-right-radius: 4px; }
 .ai-chat-loading { height: 28px; display: flex; align-items: center; gap: 5px; padding: 0 16px; background: #f7f8f2; }
 .ai-chat-loading[hidden] { display: none; }
@@ -373,6 +374,9 @@ a { color: inherit; }
     border: 1px solid #b9cfad; border-radius: 12px; background: #f2f6e9;
 }
 .ai-draft-panel p { color: var(--muted); font-size: 12px; }
+.ai-draft-task { display: grid; gap: 5px; }
+.ai-draft-task label { color: var(--ink); font-size: 12px; font-weight: 800; }
+.ai-draft-task select { min-width: 0; min-height: 42px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: white; }
 .ai-draft-button {
     min-height: 44px; background: var(--green); color: white;
 }

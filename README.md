@@ -73,14 +73,17 @@ Configure:
 - `DATABASE_URL`: normally `sqlite:///suggestions.db`
 - `APP_ENV`: `development` or `production`
 - `SESSION_COOKIE_SECURE`: `true` behind HTTPS
-- `GEMINI_API_KEY`: optional Google Gemini API key
-- `GEMINI_MODEL`: normally `gemini-2.5-flash`
+- `GEMINI_API_KEY`: Google Gemini API key for full AI chat and writing assistance
+- `GEMINI_MODEL`: normally `gemini-3.5-flash-lite`
 Never commit `.env` or expose API keys in browser JavaScript.
 
-Without `GEMINI_API_KEY`, the chat still provides basic guidance for submitting
-and tracking suggestions, and uses the database for a status lookup when the
-citizen supplies an 8-digit tracking ID. Other AI answers require the server-side
-Gemini key. Add it to `.env` and restart Flask; never put the key in browser code.
+Without `GEMINI_API_KEY`, the chat provides limited offline guidance and
+database-backed status lookups, but it cannot answer general questions with AI.
+The interface will say when AI configuration is incomplete. Add the key to
+`.env` and restart Flask; never put the key in browser code. Suggestion writing
+offers improvement, grammar correction, professional wording, summarizing,
+category suggestions and title suggestions. Citizens review and apply drafts
+themselves; AI never submits a suggestion.
 Current government schemes and policies are not verified by the assistant, so
 citizens are directed to official local-government sources rather than given
 guessed information.

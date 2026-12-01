@@ -152,6 +152,9 @@
             chatClose.addEventListener('click', () => setChatOpen(false));
             chatNew.addEventListener('click', async () => {
                 if (chatPending) return;
+                chatPending = true;
+                chatInput.disabled = true;
+                chatSendButton.disabled = true;
                 chatNew.disabled = true;
                 try {
                     const response = await fetch('{{ url_for("ai_chat_reset") }}', {
@@ -168,11 +171,14 @@
                         'assistant'
                     );
                     chatInput.value = '';
-                    chatInput.focus(                    );
                 } catch (error) {
-                    appendChatMessage(error.message, 'assistant');
+                    appendChatMessage(error.message, 'error');
                 } finally {
+                    chatPending = false;
+                    chatInput.disabled = false;
+                    chatSendButton.disabled = false;
                     chatNew.disabled = false;
+                    chatInput.focus();
                 }
             });
 
@@ -205,9 +211,12 @@
                     );
                     appendChatMessage(data.reply || 'The assistant returned an empty response.', 'assistant');
                 } catch (error) {
+                    if (!chatInput.value) chatInput.value = message;
                     appendChatMessage(
-                        error.message || 'The assistant could not connect. Please try again later.',
-                        'assistant'
+                        error instanceof TypeError
+                            ? 'The assistant could not connect. Check your connection and try again.'
+                            : error.message || 'The assistant could not respond. Please try again.',
+                        'error'
                     );
                 } finally {
                     chatPending = false;

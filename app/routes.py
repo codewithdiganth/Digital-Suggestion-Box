@@ -37,8 +37,28 @@ from app.models import Suggestion, User, ActivityLog, StatusHistory
 
 
 ALLOWED_PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
+CHAT_HISTORY_LIMIT = 8
+CHAT_HISTORY_TEXT_LIMIT = 300
 login_attempts = {}
 login_attempts_lock = __import__("threading").Lock()
+
+
+def compact_chat_history_text(text):
+    text = str(text).strip()
+    if len(text) <= CHAT_HISTORY_TEXT_LIMIT:
+        return text
+
+    tracking_match = re.search(r"(?<!\d)\d{8}(?!\d)", text)
+    if tracking_match:
+        start = max(
+            0,
+            min(
+                tracking_match.start() - CHAT_HISTORY_TEXT_LIMIT // 2,
+                len(text) - CHAT_HISTORY_TEXT_LIMIT,
+            ),
+        )
+        return text[start:start + CHAT_HISTORY_TEXT_LIMIT]
+    return text[:CHAT_HISTORY_TEXT_LIMIT]
 
 
 def temporary_password_response(user, temporary_password, message):
@@ -456,8 +476,21 @@ def register_routes(app):
 
     @app.route("/api/ai/chat", methods=["POST"])
     def ai_chat():
-        data = request.get_json(silent=True) or {}
-        message = str(data.get("message", "")).strip()
+        if (
+            current_user.is_authenticated
+            and current_user.role in ["admin", "staff"]
+        ):
+            return jsonify({
+                "error": "The civic chat assistant is available only to citizens."
+            }), 403
+
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({"error": "Please send a valid message."}), 400
+        raw_message = data.get("message")
+        if not isinstance(raw_message, str):
+            return jsonify({"error": "Please enter a message."}), 400
+        message = raw_message.strip()
 
         if not message:
             return jsonify({"error": "Please enter a message."}), 400
@@ -470,19 +503,55 @@ def register_routes(app):
         if not client_key:
             client_key = uuid.uuid4().hex
             session["_ai_chat_client"] = client_key
-        client_key = f"{request.remote_addr}:{client_key}"
-        if not check_ai_rate_limit(client_key):
+        remote_addr = request.remote_addr or "unknown"
+        client_key = f"{remote_addr}:{client_key}"
+        if (
+            not check_ai_rate_limit(client_key)
+            or not check_ai_rate_limit(f"ai-chat-ip:{remote_addr}", limit=60)
+        ):
             return jsonify({
                 "error": "Too many AI requests. Please wait a minute and try again."
             }), 429
 
-        history = session.get("ai_chat_history", [])
+        stored_history = session.get("ai_chat_history", [])
+        history = []
+        if isinstance(stored_history, list):
+            history = [
+                {
+                    "role": item["role"],
+                    "text": compact_chat_history_text(item["text"]),
+                }
+                for item in stored_history
+                if isinstance(item, dict)
+                and item.get("role") in ("user", "assistant")
+                and isinstance(item.get("text"), str)
+                and item.get("text", "").strip()
+            ][-CHAT_HISTORY_LIMIT:]
+
         tracking_match = re.search(r"(?<!\d)(\d{8})(?!\d)", message)
         tracking_question = re.search(
-            r"\b(track(?:ing)?|status|progress|update)\b",
+            r"\b(track(?:ing)?|status|progress|update|chang(?:e|ed)|"
+            r"resolv(?:e|ed)|solved|done|complete(?:d)?|finished)\b|"
+            r"\b(?:where is|where's|what happened to|how is)\s+"
+            r"(?:my\s+|the\s+|this\s+)?(?:suggestion|request|issue)\b",
             message,
             re.IGNORECASE,
         )
+        if not tracking_match and tracking_question:
+            tracking_match = next(
+                (
+                    match
+                    for item in reversed(history)
+                    if item["role"] == "user"
+                    for match in [re.search(
+                        r"(?<!\d)(\d{8})(?!\d)",
+                        item["text"],
+                    )]
+                    if match
+                ),
+                None,
+            )
+
         if tracking_match and tracking_question:
             suggestion = Suggestion.query.filter_by(
                 tracking_id=tracking_match.group(1)
@@ -507,17 +576,35 @@ def register_routes(app):
                     "fallback": True,
                     "provider": "application database",
                 }
+        elif tracking_question:
+            result = {
+                "reply": (
+                    "I can check the current status from the application "
+                    "record. Please send the suggestion’s 8-digit tracking ID."
+                ),
+                "fallback": True,
+                "provider": "application database",
+            }
         else:
             result = generate_chat_reply(message, history)
 
-        history.append({"role": "user", "text": message[:150]})
-        history.append({"role": "assistant", "text": result["reply"][:150]})
-        session["ai_chat_history"] = history[-4:]
+        if result.get("error"):
+            return jsonify({"error": result["reply"]}), 502
+
+        history.extend([
+            {"role": "user", "text": compact_chat_history_text(message)},
+            {
+                "role": "assistant",
+                "text": compact_chat_history_text(result["reply"]),
+            },
+        ])
+        session["ai_chat_history"] = history[-CHAT_HISTORY_LIMIT:]
 
         return jsonify({
             "reply": result["reply"],
             "fallback": result["fallback"],
             "provider": result["provider"],
+            "configuration_missing": result.get("configuration_missing", False),
         })
 
     @app.route("/api/ai/chat/reset", methods=["POST"])
@@ -536,25 +623,68 @@ def register_routes(app):
                 "error": "AI drafting is available only for public citizens."
             }), 403
 
-        data = request.get_json(silent=True) or {}
-        description = str(data.get("description", "")).strip()
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({"error": "Please send a valid suggestion draft."}), 400
+        raw_description = data.get("description")
+        if not isinstance(raw_description, str):
+            return jsonify({"error": "Please describe the civic issue first."}), 400
+        description = raw_description.strip()
         if not description:
             return jsonify({"error": "Please describe the civic issue first."}), 400
         if len(description) > 5000:
             return jsonify({
                 "error": "Please keep the description under 5000 characters."
             }), 400
+        action = data.get("action", "improve")
+        allowed_actions = {
+            "improve",
+            "grammar",
+            "professional",
+            "summary",
+            "category",
+            "title",
+        }
+        if not isinstance(action, str) or action not in allowed_actions:
+            return jsonify({"error": "Choose a valid writing assistance task."}), 400
+        current_title = data.get("title", "")
+        current_category = data.get("category", "")
+        if (
+            not isinstance(current_title, str)
+            or len(current_title) > 150
+            or not isinstance(current_category, str)
+            or len(current_category) > 100
+        ):
+            return jsonify({"error": "The current title or category is invalid."}), 400
 
         client_key = session.get("_ai_draft_client")
         if not client_key:
             client_key = uuid.uuid4().hex
             session["_ai_draft_client"] = client_key
-        if not check_ai_rate_limit(f"draft:{request.remote_addr}:{client_key}", limit=6):
+        remote_addr = request.remote_addr or "unknown"
+        if (
+            not check_ai_rate_limit(
+                f"draft:{remote_addr}:{client_key}",
+                limit=6,
+            )
+            or not check_ai_rate_limit(
+                f"draft-ip:{remote_addr}",
+                limit=30,
+            )
+        ):
             return jsonify({
                 "error": "Too many AI draft requests. Please wait and try again."
             }), 429
 
-        result = generate_suggestion_draft(description)
+        result = generate_suggestion_draft(
+            description,
+            action,
+            current_title.strip(),
+            current_category.strip(),
+        )
+        if result.get("error"):
+            return jsonify({"error": result["error"]}), 502
+
         priority = generate_priority_recommendation(description)
         result.update({
             "priority": priority["priority"],
