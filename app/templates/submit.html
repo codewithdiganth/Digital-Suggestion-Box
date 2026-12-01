@@ -35,8 +35,19 @@
                         <option value="grammar">Correct grammar</option>
                         <option value="professional">Make it professional</option>
                         <option value="summary">Summarize my suggestion</option>
+                        <option value="kannada_summary">Summarize in Kannada</option>
+                        <option value="translate_kn">Translate English to Kannada</option>
+                        <option value="translate_en">Translate Kannada to English</option>
                         <option value="category">Suggest a category</option>
                         <option value="title">Suggest a title</option>
+                    </select>
+                </div>
+                <div class="ai-draft-task">
+                    <label for="ai-draft-language">Assistant language / ಸಹಾಯಕ ಭಾಷೆ</label>
+                    <select id="ai-draft-language">
+                        <option value="auto">Auto / ಸ್ವಯಂ</option>
+                        <option value="en">English</option>
+                        <option value="kn">ಕನ್ನಡ</option>
                     </select>
                 </div>
                 <button type="button" class="btn ai-draft-button" id="ai-draft-button">
@@ -107,6 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const title = document.getElementById('title');
     const category = document.getElementById('category');
     const draftAction = document.getElementById('ai-draft-action');
+    const draftLanguage = document.getElementById('ai-draft-language');
     const loading = document.getElementById('ai-draft-loading');
     const notice = document.getElementById('ai-draft-notice');
     const review = document.getElementById('ai-draft-review');
@@ -119,11 +131,85 @@ document.addEventListener('DOMContentLoaded', () => {
     const discardDraft = document.getElementById('ai-draft-discard');
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
+    const draftLabels = {
+        en: {
+            intro: 'Describe the problem in simple words. You will review every AI suggestion before submitting.',
+            actionLabel: 'What should the assistant do?',
+            improve: 'Improve my suggestion',
+            grammar: 'Correct grammar',
+            professional: 'Make it professional',
+            summary: 'Summarize my suggestion',
+            kannadaSummary: 'Summarize in Kannada',
+            translateKn: 'Translate English to Kannada',
+            translateEn: 'Translate Kannada to English',
+            category: 'Suggest a category',
+            title: 'Suggest a title',
+            button: 'Get writing help',
+            loading: 'Preparing a draft…',
+            preview: 'AI draft preview',
+            suggestedTitle: 'Suggested title',
+            suggestedCategory: 'Suggested category',
+            suggestedDescription: 'Suggested description',
+            keep: 'Keep original',
+            apply: 'Apply AI draft',
+        },
+        kn: {
+            intro: 'ಸಮಸ್ಯೆಯನ್ನು ಸರಳ ಮಾತುಗಳಲ್ಲಿ ವಿವರಿಸಿ. ಸಲ್ಲಿಸುವ ಮೊದಲು ಪ್ರತಿ AI ಸಲಹೆಯನ್ನು ನೀವು ಪರಿಶೀಲಿಸಿ.',
+            actionLabel: 'ಸಹಾಯಕ ಏನು ಮಾಡಬೇಕು?',
+            improve: 'ಸಲಹೆಯನ್ನು ಸುಧಾರಿಸಿ',
+            grammar: 'ವ್ಯಾಕರಣ ಮತ್ತು ಕಾಗುಣಿತ ಸರಿಪಡಿಸಿ',
+            professional: 'ವೃತ್ತಿಪರವಾಗಿ ಬರೆಯಿರಿ',
+            summary: 'ಸಲಹೆಯನ್ನು ಸಂಕ್ಷಿಪ್ತಗೊಳಿಸಿ',
+            kannadaSummary: 'ಕನ್ನಡದಲ್ಲಿ ಸಂಕ್ಷೇಪಿಸಿ',
+            translateKn: 'ಇಂಗ್ಲಿಷ್‌ನಿಂದ ಕನ್ನಡಕ್ಕೆ ಅನುವಾದಿಸಿ',
+            translateEn: 'ಕನ್ನಡದಿಂದ ಇಂಗ್ಲಿಷ್‌ಗೆ ಅನುವಾದಿಸಿ',
+            category: 'ವರ್ಗವನ್ನು ಸೂಚಿಸಿ',
+            title: 'ಶೀರ್ಷಿಕೆಯನ್ನು ಸೂಚಿಸಿ',
+            button: 'ಬರವಣಿಗೆ ಸಹಾಯ ಪಡೆಯಿರಿ',
+            loading: 'ಕರಡು ತಯಾರಿಸುತ್ತಿದೆ…',
+            preview: 'AI ಕರಡು ಮುನ್ನೋಟ',
+            suggestedTitle: 'ಸೂಚಿಸಿದ ಶೀರ್ಷಿಕೆ',
+            suggestedCategory: 'ಸೂಚಿಸಿದ ವರ್ಗ',
+            suggestedDescription: 'ಸೂಚಿಸಿದ ವಿವರಣೆ',
+            keep: 'ಮೂಲ ಪಠ್ಯ ಉಳಿಸಿ',
+            apply: 'AI ಕರಡು ಅನ್ವಯಿಸಿ',
+        }
+    };
+
+    const applyDraftLanguage = (language) => {
+        const labels = language === 'kn' ? draftLabels.kn : draftLabels.en;
+        document.querySelector('.ai-draft-panel > div:first-child p').textContent = labels.intro;
+        document.querySelector('label[for="ai-draft-action"]').textContent = labels.actionLabel;
+        draftButton.firstChild.textContent = labels.button + ' ';
+        loading.textContent = labels.loading;
+        document.querySelector('#ai-draft-review .eyebrow').textContent = labels.preview;
+        document.querySelector('label[for="ai-draft-title"]').textContent = labels.suggestedTitle;
+        document.querySelector('label[for="ai-draft-category"]').textContent = labels.suggestedCategory;
+        document.querySelector('label[for="ai-draft-description"]').textContent = labels.suggestedDescription;
+        discardDraft.textContent = labels.keep;
+        applyDraft.textContent = labels.apply;
+        const actionLabels = [
+            ['improve', labels.improve], ['grammar', labels.grammar],
+            ['professional', labels.professional], ['summary', labels.summary],
+            ['kannada_summary', labels.kannadaSummary],
+            ['translate_kn', labels.translateKn], ['translate_en', labels.translateEn],
+            ['category', labels.category], ['title', labels.title],
+        ];
+        for (const [value, text] of actionLabels) {
+            const option = draftAction.querySelector(`option[value="${value}"]`);
+            if (option) option.textContent = text;
+        }
+    };
+
+    draftLanguage.addEventListener('change', () => applyDraftLanguage(draftLanguage.value));
+
     draftButton.addEventListener('click', async () => {
         const text = description.value.trim();
         notice.hidden = true;
         if (!text) {
-            notice.textContent = 'Please describe the issue before using AI.';
+            notice.textContent = draftLanguage.value === 'kn'
+                ? 'AI ಬಳಸುವ ಮೊದಲು ಸಮಸ್ಯೆಯನ್ನು ವಿವರಿಸಿ.'
+                : 'Please describe the issue before using AI.';
             notice.hidden = false;
             review.hidden = true;
             description.focus();
@@ -143,7 +229,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     description: text,
                     title: title.value,
                     category: category.value,
-                    action: draftAction.value
+                    action: draftAction.value,
+                    language: draftLanguage.value
                 })
             });
             let data;
@@ -157,9 +244,12 @@ document.addEventListener('DOMContentLoaded', () => {
             previewTitle.value = data.title || '';
             previewCategory.value = data.category || 'Other';
             previewDescription.value = data.description || text;
-            previewSummary.textContent = 'Summary: ' + (data.summary || text);
-            previewMissing.textContent = 'Missing details: ' + (
-                data.missing_details || 'No missing details were identified.'
+            const isKannada = draftLanguage.value === 'kn';
+            previewSummary.textContent = (isKannada ? 'ಸಾರಾಂಶ: ' : 'Summary: ') + (data.summary || text);
+            previewMissing.textContent = (isKannada ? 'ಕಳೆದುಹೋಗಿರುವ ವಿವರಗಳು: ' : 'Missing details: ') + (
+                data.missing_details || (isKannada
+                    ? 'ಯಾವುದೇ ಕಳೆದುಹೋಗಿರುವ ವಿವರಗಳು ಕಂಡಬಂದಿಲ್ಲ.'
+                    : 'No missing details were identified.')
             );
             review.hidden = false;
             const priorityNotice = data.priority
@@ -169,17 +259,25 @@ document.addEventListener('DOMContentLoaded', () => {
                     + (data.priority_reason || 'Staff must assess the issue.');
             notice.textContent = (
                 (data.configuration_missing
-                    ? 'AI configuration is incomplete. This is a limited offline draft.'
+                    ? (isKannada
+                        ? 'AI ಸಂರಚನೆ ಅಪೂರ್ಣವಾಗಿದೆ. ಇದು ಸೀಮಿತ ಆಫ್‌ಲೈನ್ ಕರಡು.'
+                        : 'AI configuration is incomplete. This is a limited offline draft.')
                     : data.fallback
-                        ? 'The AI service is unavailable; this is an offline draft.'
-                        : 'AI draft generated.')
+                        ? (isKannada
+                            ? 'AI ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ; ಇದು ಆಫ್‌ಲೈನ್ ಕರಡು.'
+                            : 'The AI service is unavailable; this is an offline draft.')
+                        : (isKannada ? 'AI ಕರಡು ಸಿದ್ಧವಾಗಿದೆ.' : 'AI draft generated.'))
                 + priorityNotice
-                + ' Nothing was changed until you choose Apply AI draft.'
+                + (isKannada
+                    ? ' ನೀವು “AI ಕರಡು ಅನ್ವಯಿಸಿ” ಆಯ್ಕೆ ಮಾಡುವವರೆಗೆ ಯಾವುದನ್ನೂ ಬದಲಾಯಿಸಿಲ್ಲ.'
+                    : ' Nothing was changed until you choose Apply AI draft.')
             );
             notice.hidden = false;
         } catch (error) {
             notice.textContent = error instanceof TypeError
-                ? 'The writing assistant could not connect. Check your connection and try again.'
+                ? (draftLanguage.value === 'kn'
+                    ? 'ಬರವಣಿಗೆ ಸಹಾಯಕಕ್ಕೆ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+                    : 'The writing assistant could not connect. Check your connection and try again.')
                 : error.message;
             notice.hidden = false;
         } finally {
@@ -199,14 +297,18 @@ document.addEventListener('DOMContentLoaded', () => {
             description.value = previewDescription.value;
         }
         review.hidden = true;
-        notice.textContent = 'AI draft applied. You can edit it again before submitting.';
+        notice.textContent = draftLanguage.value === 'kn'
+            ? 'AI ಕರಡು ಅನ್ವಯಿಸಲಾಗಿದೆ. ಸಲ್ಲಿಸುವ ಮೊದಲು ನೀವು ಮತ್ತೆ ಸಂಪಾದಿಸಬಹುದು.'
+            : 'AI draft applied. You can edit it again before submitting.';
         notice.hidden = false;
         title.focus();
     });
 
     discardDraft.addEventListener('click', () => {
         review.hidden = true;
-        notice.textContent = 'Original text kept. No AI changes were applied.';
+        notice.textContent = draftLanguage.value === 'kn'
+            ? 'ಮೂಲ ಪಠ್ಯ ಉಳಿಸಲಾಗಿದೆ. AI ಬದಲಾವಣೆಗಳನ್ನು ಅನ್ವಯಿಸಲಾಗಿಲ್ಲ.'
+            : 'Original text kept. No AI changes were applied.';
         notice.hidden = false;
         description.focus();
     });

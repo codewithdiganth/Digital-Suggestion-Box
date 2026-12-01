@@ -538,6 +538,30 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertIn("summary", payload)
         self.assertIn("missing_details", payload)
 
+    def test_kannada_writing_actions_and_ui_are_available(self):
+        ui = self.client.get("/submit")
+        html = ui.get_data(as_text=True)
+        self.assertIn('value="translate_kn"', html)
+        self.assertIn('value="translate_en"', html)
+        self.assertIn('value="kannada_summary"', html)
+        self.assertIn("ಸಹಾಯಕ ಭಾಷೆ", html)
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            result = self.client.post(
+                "/api/ai/suggestion-draft",
+                json={
+                    "description": "ನನ್ನ ರಸ್ತೆಯಲ್ಲಿ ಗೇರುಗುಂಡಿ ಇದೆ",
+                    "action": "kannada_summary",
+                    "language": "kn",
+                },
+            )
+
+        self.assertEqual(result.status_code, 200)
+        payload = result.get_json()
+        self.assertTrue(payload["configuration_missing"])
+        self.assertIn("Roads", payload["category"])
+        self.assertEqual(payload["description"], "ನನ್ನ ರಸ್ತೆಯಲ್ಲಿ ಗೇರುಗುಂಡಿ ಇದೆ")
+
     def test_ai_suggestion_draft_rejects_unknown_writing_action(self):
         response = self.client.post(
             "/api/ai/suggestion-draft",
@@ -614,6 +638,8 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         task = json.loads(payload["contents"][0]["parts"][0]["text"])
         self.assertFalse(result["fallback"])
         self.assertIn("Correct spelling and grammar", instructions)
+        self.assertIn("Kannada Unicode", instructions)
+        self.assertIn("preserve all original facts", instructions)
         self.assertEqual(task["current_title"], "Current title")
         self.assertEqual(task["current_category"], "Water Supply")
         self.assertEqual(task["suggestion"], "there is leak by my home")

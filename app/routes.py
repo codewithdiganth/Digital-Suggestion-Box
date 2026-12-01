@@ -670,6 +670,9 @@ def register_routes(app):
             "grammar",
             "professional",
             "summary",
+            "kannada_summary",
+            "translate_kn",
+            "translate_en",
             "category",
             "title",
         }
@@ -684,6 +687,14 @@ def register_routes(app):
             or len(current_category) > 100
         ):
             return jsonify({"error": "The current title or category is invalid."}), 400
+        raw_language = data.get("language", "auto")
+        language = (
+            raw_language.strip().lower()
+            if isinstance(raw_language, str)
+            else "auto"
+        )
+        if language not in ("auto", "en", "kn"):
+            language = "auto"
 
         client_key = session.get("_ai_draft_client")
         if not client_key:
@@ -709,6 +720,7 @@ def register_routes(app):
             action,
             current_title.strip(),
             current_category.strip(),
+            language,
         )
         if result.get("error"):
             return jsonify({"error": result["error"]}), 502
