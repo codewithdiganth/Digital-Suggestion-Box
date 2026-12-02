@@ -35,7 +35,7 @@ class Suggestion(db.Model):
 
     created_at = db.Column(
         db.DateTime,
-        default=datetime.utcnow
+        default=datetime.now
     )
 
 
@@ -83,7 +83,7 @@ class User(UserMixin, db.Model):
 
     created_at = db.Column(
         db.DateTime,
-        default=datetime.utcnow
+        default=datetime.now
     )
 
 
@@ -102,7 +102,7 @@ class ActivityLog(db.Model):
 
     created_at = db.Column(
         db.DateTime,
-        default=datetime.utcnow
+        default=datetime.now
     )
 
 
@@ -126,5 +126,24 @@ class StatusHistory(db.Model):
 
     created_at = db.Column(
         db.DateTime,
-        default=datetime.utcnow
+        default=datetime.now
     )
+
+
+class SupportTicket(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    ticket_id = db.Column(
+        db.String(12),
+        unique=True,
+        nullable=False,
+        default=lambda: f"SUP-{secrets.token_hex(4).upper()}",
+    )
+    name = db.Column(db.String(100), nullable=False)
+    contact = db.Column(db.String(200), nullable=False)
+    subject = db.Column(db.String(150), nullable=False)
+    category = db.Column(db.String(100), nullable=False)
+    message = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(30), default="Open", nullable=False)
+    response = db.Column(db.Text, nullable=True)
+    resolved_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.now)

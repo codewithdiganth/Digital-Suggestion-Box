@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Support Tickets{% endblock %}
+
+{% block content %}
+<div class="content-header">
+    <span class="eyebrow">Administrator</span>
+    <h1>Support Tickets</h1>
+    <p>Search, respond to, and resolve citizen support requests.</p>
+</div>
+<section class="filter-card">
+    <form method="GET" action="{{ url_for('manage_support') }}" class="filter-grid">
+        <div class="field">
+            <label for="q">Search tickets</label>
+            <input id="q" name="q" value="{{ search }}" placeholder="Ticket ID, name, subject or contact">
+        </div>
+        <div class="field">
+            <label for="status">Status</label>
+            <select id="status" name="status">
+                <option value="">All statuses</option>
+                {% for item in ["Open", "In Progress", "Resolved"] %}
+                    <option {% if status == item %}selected{% endif %}>{{ item }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Search</button>
+    </form>
+</section>
+<section class="table-card">
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th>Ticket</th><th>Citizen</th><th>Subject</th><th>Category</th><th>Status</th><th>Update</th></tr></thead>
+            <tbody>
+            {% for ticket in tickets %}
+                <tr>
+                    <td><strong>{{ ticket.ticket_id }}</strong><br><small>{{ ticket.created_at.strftime("%d %b %Y") }}</small></td>
+                    <td>{{ ticket.name }}<br><small>{{ ticket.contact }}</small></td>
+                    <td>{{ ticket.subject }}</td>
+                    <td>{{ ticket.category }}</td>
+                    <td>{{ ticket.status }}</td>
+                    <td>
+                        <form method="POST" action="{{ url_for('update_support', ticket_db_id=ticket.id) }}" class="status-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <select name="status" aria-label="Ticket status">
+                                {% for item in ["Open", "In Progress", "Resolved"] %}
+                                    <option {% if ticket.status == item %}selected{% endif %}>{{ item }}</option>
+                                {% endfor %}
+                            </select>
+                            <textarea name="response" rows="2" maxlength="5000" placeholder="Administrator response">{{ ticket.response or "" }}</textarea>
+                            <button type="submit" class="btn">Save</button>
+                        </form>
+                    </td>
+                </tr>
+            {% else %}
+                <tr><td colspan="6">No support tickets found.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

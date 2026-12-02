@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Contact Support{% endblock %}
+
+{% block content %}
+<div class="content-header">
+    <span class="eyebrow">Help desk</span>
+    <h1>Contact Support</h1>
+    <p>Submit a request and save the unique ticket ID for reference.</p>
+</div>
+<section class="form-layout">
+    <div class="form-card">
+        <form method="POST" action="{{ url_for('contact_support') }}" class="modern-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid">
+                <div class="field">
+                    <label for="name">Name</label>
+                    <input type="text" id="name" name="name" maxlength="100" required>
+                </div>
+                <div class="field">
+                    <label for="contact">Username or contact information</label>
+                    <input type="text" id="contact" name="contact" maxlength="200" required>
+                </div>
+            </div>
+            <div class="field">
+                <label for="subject">Subject</label>
+                <input type="text" id="subject" name="subject" maxlength="150" required>
+            </div>
+            <div class="field">
+                <label for="category">Support category</label>
+                <select id="category" name="category" required>
+                    <option value="">Select a category</option>
+                    <option>Login problems</option>
+                    <option>Staff account problems</option>
+                    <option>AI assistant problems</option>
+                    <option>Suggestion submission problems</option>
+                    <option>Tracking problems</option>
+                    <option>Technical problems</option>
+                    <option>Other issues</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="message">Message</label>
+                <textarea id="message" name="message" rows="7" maxlength="5000" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary btn-full">Submit support request</button>
+        </form>
+    </div>
+</section>
+{% endblock %}

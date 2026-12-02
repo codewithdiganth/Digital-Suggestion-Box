@@ -8,7 +8,13 @@ from unittest.mock import MagicMock, patch
 os.environ["DATABASE_URL"] = "sqlite://"
 
 from app import create_app, db
-from app.models import ActivityLog, StatusHistory, Suggestion, User
+from app.models import (
+    ActivityLog,
+    StatusHistory,
+    Suggestion,
+    SupportTicket,
+    User,
+)
 from app.ai_service import (
     find_similar_suggestions,
     generate_chat_reply,
@@ -75,6 +81,61 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             session["_user_id"] = str(user_id)
             session["_fresh"] = True
+
+    def test_contact_support_submission_and_admin_management(self):
+        page = self.client.get("/support")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"Contact Support", page.data)
+
+        submitted = self.client.post(
+            "/support",
+            data={
+                "name": "Test Citizen",
+                "contact": "citizen@example.test",
+                "subject": "Cannot track my suggestion",
+                "category": "Tracking problems",
+                "message": "The tracking page does not show my recent update.",
+            },
+        )
+        self.assertEqual(submitted.status_code, 302)
+
+        with self.app.app_context():
+            ticket = SupportTicket.query.one()
+            self.assertTrue(ticket.ticket_id.startswith("SUP-"))
+            self.assertEqual(ticket.status, "Open")
+            ticket_id = ticket.id
+
+        self.assertEqual(
+            self.client.get("/admin/support").status_code,
+            302,
+        )
+        self.sign_in_as(self.staff_id)
+        self.assertEqual(
+            self.client.get("/admin/support").status_code,
+            403,
+        )
+        self.sign_in_as(self.admin_id)
+        manage = self.client.get("/admin/support")
+        self.assertEqual(manage.status_code, 200)
+        self.assertIn(b"SUP-", manage.data)
+
+        updated = self.client.post(
+            f"/admin/support/{ticket_id}/update",
+            data={
+                "status": "Resolved",
+                "response": "Please use the 8-digit tracking ID.",
+            },
+        )
+        self.assertEqual(updated.status_code, 302)
+
+        with self.app.app_context():
+            ticket = db.session.get(SupportTicket, ticket_id)
+            self.assertEqual(ticket.status, "Resolved")
+            self.assertIsNotNone(ticket.resolved_at)
+            self.assertEqual(
+                ticket.response,
+                "Please use the 8-digit tracking ID.",
+            )
 
     def test_public_pages_submission_and_tracking(self):
         self.assertEqual(self.client.get("/").status_code, 200)

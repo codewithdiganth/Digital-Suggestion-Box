@@ -21,6 +21,8 @@ Local governance receives improvement ideas and public concerns through informal
 4. Staff review the suggestion and update status or remarks.
 5. Each status update creates an activity log and status-history record.
 6. The citizen enters the tracking ID to view the current status.
+7. A citizen with an issue can submit a support ticket and receive a unique `SUP-` ticket ID.
+8. An administrator searches support tickets, adds a response and marks them resolved.
 
 ## 4. AI architecture
 
@@ -61,6 +63,9 @@ python -m unittest discover -s tests -v
 ```
 
 Current automated coverage includes public pages, citizen submission, tracking, AI fallbacks and validation, role restrictions, direct staff POST rejection, dashboard totals, username/mobile login, temporary-password account creation and reset, mandatory password changes, status updates, activity logs, user deactivation, chat reset and status history.
+
+The current suite contains 37 tests, including support-ticket submission and
+administrator-only resolution.
 
 ## 7. ER diagram
 
@@ -115,6 +120,20 @@ status
 remark
 changed_by FK -> USER.id
 created_at
+
+SUPPORT_TICKET
+--------------
+id PK
+ticket_id UNIQUE
+name
+contact
+subject
+category
+message
+status
+response
+resolved_at
+created_at
 ```
 
 The legacy `email` and `setup_token_nonce` columns remain in SQLite to preserve existing records and avoid a destructive migration. They are no longer used by account creation, login, or password reset.
@@ -132,6 +151,25 @@ The legacy `email` and `setup_token_nonce` columns remain in SQLite to preserve 
 9. Testing results.
 10. Demo and future improvements.
 
+Suggested PPT slide structure:
+
+1. Title and team details.
+2. Problem and need for a digital civic channel.
+3. Objectives and scope.
+4. Existing project and upgrade approach.
+5. Technology stack.
+6. System architecture and request flow.
+7. Database ER diagram.
+8. Citizen submission, tracking and support workflow.
+9. Staff/admin workflow and role controls.
+10. Gemini AI architecture and safety rules.
+11. English and Kannada support.
+12. Security and migration design.
+13. Testing summary.
+14. Live demo.
+15. Limitations and future enhancements.
+16. Conclusion.
+
 ## 9. Viva questions and answers
 
 **Why Flask?** It is lightweight, Python-based and suitable for this SQLite-backed student application.
@@ -147,3 +185,11 @@ The legacy `email` and `setup_token_nonce` columns remain in SQLite to preserve 
 **How are status updates recorded?** Each update creates a status-history row and an activity-log row.
 
 **How is SQL injection prevented?** SQLAlchemy model queries and parameter binding are used instead of raw string SQL.
+
+**What happens if the AI API key is missing?** The assistant provides clearly labelled offline guidance and database-backed tracking information when possible.
+
+**How are English and Kannada supported?** The backend detects Kannada Unicode and Romanized Kannada, retains manual language preference, and maintains recent conversation context.
+
+**Can AI submit a suggestion or change status?** No. Citizens review drafting output before submission, and staff retain final status authority.
+
+**How are support requests stored?** The public support form creates a database record with a unique `SUP-` ticket ID; only administrators can manage it.

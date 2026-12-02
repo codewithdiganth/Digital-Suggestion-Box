@@ -34,7 +34,13 @@ from app.ai_service import (
     find_similar_suggestions,
     generate_staff_summary,
 )
-from app.models import Suggestion, User, ActivityLog, StatusHistory
+from app.models import (
+    Suggestion,
+    User,
+    ActivityLog,
+    StatusHistory,
+    SupportTicket,
+)
 
 
 ALLOWED_PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
@@ -85,13 +91,12 @@ def generate_tracking_id():
 
 
 def normalize_tracking_id(tracking_id):
+    if not isinstance(tracking_id, str):
+        return None
     tracking_id = tracking_id.strip()
     if re.fullmatch(r"\d{8}", tracking_id):
         return tracking_id
-    try:
-        return str(uuid.UUID(tracking_id))
-    except (ValueError, AttributeError):
-        return None
+    return None
 
 
 def save_suggestion_photo(upload):
@@ -287,6 +292,8 @@ def register_routes(app):
             }), 400
         if len(title) > 150 or len(name) > 100 or len(category) > 100 or len(ward) > 100:
             return jsonify({"error": "Submitted fields exceed the maximum length"}), 400
+        if len(description) > 5000:
+            return jsonify({"error": "Please keep the description under 5000 characters"}), 400
 
         try:
             photo_filename = save_suggestion_photo(request.files.get("photo"))
@@ -472,6 +479,123 @@ def register_routes(app):
             suggestion.officer_remark,
         )
         return jsonify(result)
+
+    # ---------------- CONTACT SUPPORT ----------------
+
+    @app.route("/support", methods=["GET", "POST"])
+    def contact_support():
+        if request.method == "POST":
+            name = request.form.get("name", "").strip()
+            contact = request.form.get("contact", "").strip()
+            subject = request.form.get("subject", "").strip()
+            category = request.form.get("category", "").strip()
+            message = request.form.get("message", "").strip()
+
+            if (
+                not name
+                or not contact
+                or not subject
+                or not category
+                or not message
+            ):
+                flash("Please complete all required support fields.", "error")
+                return redirect(url_for("contact_support"))
+            if (
+                len(name) > 100
+                or len(contact) > 200
+                or len(subject) > 150
+                or len(category) > 100
+                or len(message) > 5000
+            ):
+                flash("One or more support fields are too long.", "error")
+                return redirect(url_for("contact_support"))
+
+            while True:
+                ticket_id = f"SUP-{secrets.token_hex(4).upper()}"
+                if SupportTicket.query.filter_by(ticket_id=ticket_id).first() is None:
+                    break
+
+            ticket = SupportTicket(
+                ticket_id=ticket_id,
+                name=name,
+                contact=contact,
+                subject=subject,
+                category=category,
+                message=message,
+                status="Open",
+            )
+            db.session.add(ticket)
+            db.session.add(ActivityLog(
+                user_id=current_user.id if current_user.is_authenticated else None,
+                action="Support Ticket Created",
+                details=f"Ticket {ticket.ticket_id}: {subject}",
+            ))
+            db.session.commit()
+
+            flash(
+                f"Support request submitted. Your ticket ID is {ticket.ticket_id}.",
+                "success",
+            )
+            return redirect(url_for("contact_support"))
+
+        return render_template("support.html")
+
+    @app.route("/admin/support")
+    @admin_required
+    def manage_support():
+        search = request.args.get("q", "").strip()[:100]
+        status = request.args.get("status", "").strip()
+        query = SupportTicket.query
+        if search:
+            pattern = f"%{search}%"
+            query = query.filter(or_(
+                SupportTicket.ticket_id.ilike(pattern),
+                SupportTicket.name.ilike(pattern),
+                SupportTicket.subject.ilike(pattern),
+                SupportTicket.contact.ilike(pattern),
+            ))
+        if status:
+            query = query.filter(SupportTicket.status == status)
+
+        tickets = query.order_by(
+            SupportTicket.created_at.desc()
+        ).all()
+        return render_template(
+            "support_manage.html",
+            tickets=tickets,
+            search=search,
+            status=status,
+        )
+
+    @app.route("/admin/support/<int:ticket_db_id>/update", methods=["POST"])
+    @admin_required
+    def update_support(ticket_db_id):
+        ticket = db.session.get(SupportTicket, ticket_db_id)
+        if ticket is None:
+            abort(404)
+
+        new_status = request.form.get("status", "").strip()
+        response = request.form.get("response", "").strip()
+        allowed_statuses = ["Open", "In Progress", "Resolved"]
+        if new_status not in allowed_statuses:
+            flash("Choose a valid support ticket status.", "error")
+            return redirect(url_for("manage_support"))
+
+        old_status = ticket.status
+        ticket.status = new_status
+        ticket.response = response or None
+        ticket.resolved_at = datetime.now() if new_status == "Resolved" else None
+        db.session.add(ActivityLog(
+            user_id=current_user.id,
+            action="Support Ticket Updated",
+            details=(
+                f"Ticket {ticket.ticket_id}: "
+                f"Status changed from {old_status} to {new_status}"
+            ),
+        ))
+        db.session.commit()
+        flash("Support ticket updated successfully.", "success")
+        return redirect(url_for("manage_support"))
 
     # ---------------- AI CHAT ASSISTANT ----------------
 
@@ -792,7 +916,7 @@ def register_routes(app):
                 user
                 and user.is_active
                 and user.locked_until
-                and user.locked_until > datetime.utcnow()
+                and user.locked_until > datetime.now()
             ):
                 flash("Invalid User ID or password.", "error")
                 return redirect(url_for("login"))
@@ -817,7 +941,7 @@ def register_routes(app):
 
                 if user.failed_login_attempts >= 5:
                     user.locked_until = (
-                        datetime.utcnow() + timedelta(minutes=15)
+                        datetime.now() + timedelta(minutes=15)
                     )
                     user.failed_login_attempts = 0
 
@@ -946,7 +1070,7 @@ def register_routes(app):
             .all()
         )
         all_suggestions = Suggestion.query.all()
-        week_start = datetime.utcnow() - timedelta(days=7)
+        week_start = datetime.now() - timedelta(days=7)
         weekly_suggestions = Suggestion.query.filter(
             Suggestion.created_at >= week_start
         ).all()

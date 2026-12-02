@@ -19,6 +19,8 @@ A modern Flask civic engagement platform for submitting, reviewing and tracking 
 - AI draft preview that requires explicit citizen approval
 - Staff-only AI summaries, duplicate review and weekly reports
 - Login throttling and 5 MB upload limits
+- English and Kannada AI language support
+- Contact Support tickets with administrator response and resolution
 
 ## System architecture
 
@@ -38,6 +40,7 @@ Staff and citizen roles are enforced in Flask routes. Gemini API keys are read f
 - `Suggestion`: citizen details, tracking ID, category, status, ward, photo and AI priority.
 - `ActivityLog`: administrative actions and status-change audit records.
 - `StatusHistory`: ordered status and remark history for each suggestion.
+- `SupportTicket`: citizen support requests, ticket ID, category, status, response and resolution time.
 
 The relationship is:
 
@@ -96,7 +99,7 @@ flask --app run.py db current
 flask --app run.py db heads
 ```
 
-The migration head is `91f3d4c82a10`.
+The migration head is `f4a1b2c3d4e5`.
 
 ## Tests
 
@@ -104,6 +107,11 @@ The migration head is `91f3d4c82a10`.
 source .venv/bin/activate
 python -m unittest discover -s tests -v
 ```
+
+The current suite contains 37 tests covering public submission and tracking,
+authentication and role restrictions, account management, AI provider
+fallbacks, English/Kannada handling, conversation memory, drafting, dashboard
+features, support tickets, and status activity.
 
 ## Roles
 
@@ -125,6 +133,9 @@ Account creation and password resets generate a cryptographically secure tempora
 - `POST /api/ai/suggestion-draft` — citizen draft assistance
 - `POST /api/ai/tracking/<tracking_id>` — citizen tracking explanation
 - `POST /api/ai/chat/reset` — start a new citizen chat conversation
+- `GET /support` — public support request form
+- `POST /support` — create a support ticket
+- `GET /admin/support` — administrator support-ticket search and management
 
 Example public submission:
 
