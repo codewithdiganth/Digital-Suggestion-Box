@@ -367,7 +367,7 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         ):
             self.assertNotIn(private_value, tracked.data)
         self.assertIn(b"Inspection scheduled.", tracked.data)
-        self.assertIn(last_updated.strftime("%d %b %Y").encode(), tracked.data)
+        self.assertIn(last_updated.strftime("%d-%m-%Y").encode(), tracked.data)
 
         api_response = self.client.get(
             f"/api/suggestions/{self.tracking_id}"
@@ -538,22 +538,99 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertIn(b"Something went wrong", server_error.data)
 
     def test_kannada_language_switch_persists_on_citizen_pages(self):
-        switch = self.client.get("/set-language/kn", follow_redirects=True)
-        self.assertEqual(switch.status_code, 200)
-        with self.client.session_transaction() as session:
-            self.assertEqual(session["language"], "kn")
+        localized_pages = {
+            "en": {
+                "/": "Your voice can shape better places.",
+                "/submit": "Share what matters to you",
+                "/track": "Follow its progress",
+                "/support": "Contact Support",
+                "/login": "Account Login",
+            },
+            "kn": {
+                "/": "ನಿಮ್ಮ ಧ್ವನಿ ಉತ್ತಮ ನಗರವನ್ನು ರೂಪಿಸಬಲ್ಲದು.",
+                "/submit": "ನಿಮಗೆ ಮುಖ್ಯವಾದುದನ್ನು ಹಂಚಿಕೊಳ್ಳಿ",
+                "/track": "ಪ್ರಗತಿಯನ್ನು ಅನುಸರಿಸಿ",
+                "/support": "ಸಹಾಯವನ್ನು ಸಂಪರ್ಕಿಸಿ",
+                "/login": "ಖಾತೆ ಲಾಗಿನ್",
+            },
+        }
+        for language, pages in localized_pages.items():
+            switch = self.client.get(
+                f"/set-language/{language}",
+                follow_redirects=True,
+            )
+            self.assertEqual(switch.status_code, 200)
+            with self.client.session_transaction() as session:
+                self.assertEqual(session["language"], language)
 
-        for path in ("/", "/submit", "/track", "/support", "/login"):
-            page = self.client.get(path)
-            html = page.get_data(as_text=True)
-            self.assertEqual(page.status_code, 200)
-            self.assertIn('<html lang="kn">', html)
-            self.assertIn("ಕನ್ನಡ", html)
+            for path, expected_text in pages.items():
+                page = self.client.get(path)
+                html = page.get_data(as_text=True)
+                self.assertEqual(page.status_code, 200, path)
+                self.assertIn(f'<html lang="{language}">', html, path)
+                self.assertIn(expected_text, html, path)
+                self.assertIn("English", html)
+                self.assertIn("ಕನ್ನಡ", html)
 
         not_found = self.client.get("/missing-bilingual-page")
         self.assertEqual(not_found.status_code, 404)
-        self.assertIn('<html lang="kn">', not_found.get_data(as_text=True))
-        self.assertIn("ಪುಟ ಸಿಗಲಿಲ್ಲ", not_found.get_data(as_text=True))
+        not_found_html = not_found.get_data(as_text=True)
+        self.assertIn('<html lang="kn">', not_found_html)
+        self.assertIn("ಪುಟ ಸಿಗಲಿಲ್ಲ", not_found_html)
+        self.assertIn("ಡಿಜಿಟಲ್ ಸಲಹೆ ಪೆಟ್ಟಿಗೆ", not_found_html)
+
+        support = self.client.get("/support")
+        for category_label in (
+            "ಲಾಗಿನ್",
+            "ಖಾತೆ",
+            "AI ಸಹಾಯಕ",
+            "ಸಲಹೆ ಸಲ್ಲಿಕೆ",
+            "ಸ್ಥಿತಿ ಪರಿಶೀಲನೆ",
+            "ತಾಂತ್ರಿಕ",
+            "ಇತರೆ",
+        ):
+            self.assertIn(category_label, support.get_data(as_text=True))
+
+        invalid_submission = self.client.post(
+            "/submit",
+            data={"name": "", "title": "", "category": "", "description": ""},
+            follow_redirects=True,
+        )
+        self.assertIn("ದಯವಿಟ್ಟು ಎಲ್ಲಾ ಅಗತ್ಯ ವಿವರಗಳನ್ನು ಭರ್ತಿ ಮಾಡಿ.", invalid_submission.get_data(as_text=True))
+        invalid_support = self.client.post(
+            "/support",
+            data={},
+            follow_redirects=True,
+        )
+        self.assertIn("ದಯವಿಟ್ಟು ಎಲ್ಲಾ ಅಗತ್ಯ ಸಹಾಯ ವಿವರಗಳನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ.", invalid_support.get_data(as_text=True))
+
+        invalid_tracking_api = self.client.get("/api/suggestions/not-valid")
+        self.assertEqual(invalid_tracking_api.status_code, 400)
+        self.assertEqual(
+            invalid_tracking_api.get_json()["error"],
+            "ಮಾನ್ಯ ಟ್ರ್ಯಾಕಿಂಗ್ ಐಡಿ ನಮೂದಿಸಿ.",
+        )
+
+        with self.app.app_context():
+            citizen = User(
+                username="bilingual-citizen",
+                password_hash=generate_password_hash("citizen-password"),
+                role="citizen",
+                is_active=True,
+                must_change_password=False,
+            )
+            db.session.add(citizen)
+            db.session.commit()
+            citizen_id = citizen.id
+        self.sign_in_as(citizen_id)
+
+        forbidden = self.client.get("/dashboard")
+        self.assertEqual(forbidden.status_code, 403)
+        forbidden_html = forbidden.get_data(as_text=True)
+        self.assertIn("ಪ್ರವೇಶವನ್ನು ನಿರಾಕರಿಸಲಾಗಿದೆ", forbidden_html)
+        server_error = self.client.get("/__test__/500")
+        self.assertEqual(server_error.status_code, 500)
+        self.assertIn("ಏನೋ ದೋಷವಾಗಿದೆ", server_error.get_data(as_text=True))
 
     def test_ai_chat_fallback_and_validation(self):
         non_object = self.client.post("/api/ai/chat", json=["message"])
@@ -1026,7 +1103,10 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 502)
-        self.assertIn("could not create a reliable draft", response.get_json()["error"])
+        self.assertEqual(
+            response.get_json()["error"],
+            "The writing assistant is unavailable. Please try again.",
+        )
         provider_error.close()
 
     def test_gemini_writing_mode_and_form_context_are_sent(self):

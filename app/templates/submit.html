@@ -302,13 +302,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 : categoryLabels;
             previewCategory.value = localizedCategories[recommendedCategoryValue] || recommendedCategoryValue;
             previewDescription.value = data.description || text;
-            const isKannada = draftLanguage.value === 'kn';
             previewSummary.textContent = labels.summaryPrefix + (data.summary || text);
-            previewMissing.textContent = labels.missingPrefix + (
-                data.missing_details || (isKannada
-                    ? labels.noMissing
-                    : labels.noMissing)
-            );
+            previewMissing.textContent = labels.missingPrefix
+                + (data.missing_details || labels.noMissing);
             review.hidden = false;
             const priorityNotice = data.priority
                 ? labels.priorityPrefix + data.priority + '. '
