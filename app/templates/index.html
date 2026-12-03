@@ -4,18 +4,57 @@
 {% block title %}Home - Digital Suggestion Box{% endblock %}
 
 {% block content %}
+{% if tracking_confirmation %}
+<section class="tracking-confirmation" aria-labelledby="tracking-confirmation-heading">
+    <span class="eyebrow">{{ t('tracking_confirmation') }}</span>
+    <h2 id="tracking-confirmation-heading">{{ t('tracking_id') }}</h2>
+    <p>{{ t('save_tracking_tip') }}</p>
+    <div class="tracking-copy-row">
+        <input id="tracking-confirmation-id" value="{{ tracking_confirmation }}" readonly aria-label="{{ t('tracking_id') }}">
+        <button type="button" class="btn btn-primary" id="copy-tracking-id"
+                data-copy-success="{{ t('copy_success') }}"
+                data-copy-manual="{{ t('copy_manual') }}">{{ t('copy_tracking_id') }}</button>
+    </div>
+    <p class="copy-status" id="tracking-copy-status" aria-live="polite"></p>
+</section>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const copyButton = document.getElementById('copy-tracking-id');
+    const trackingId = document.getElementById('tracking-confirmation-id');
+    const copyStatus = document.getElementById('tracking-copy-status');
+    if (!copyButton || !trackingId || !copyStatus) return;
+
+    copyButton.addEventListener('click', async () => {
+        try {
+            if (!navigator.clipboard || !window.isSecureContext) {
+                trackingId.focus();
+                trackingId.select();
+                copyStatus.textContent = copyButton.dataset.copyManual;
+                return;
+            }
+            await navigator.clipboard.writeText(trackingId.value);
+            copyStatus.textContent = copyButton.dataset.copySuccess;
+        } catch {
+            trackingId.focus();
+            trackingId.select();
+            copyStatus.textContent = copyButton.dataset.copyManual;
+        }
+    });
+});
+</script>
+{% endif %}
 <section class="hero">
     <div class="hero-copy">
-        <span class="eyebrow">Community participation</span>
-        <h1>Your voice can shape <em>better places.</em></h1>
-        <p>Share an idea, report a local concern, or suggest an improvement. Every contribution creates a trackable response.</p>
+        <span class="eyebrow">{{ t('community') }}</span>
+        <h1>{{ t('hero_title') }}</h1>
+        <p>{{ t('hero_text') }}</p>
         <div class="hero-actions">
             {% if not current_user.is_authenticated or current_user.role not in ["admin", "staff"] %}
-                <a href="{{ url_for('submit') }}" class="btn btn-primary">Share a suggestion <span>→</span></a>
+                <a href="{{ url_for('submit') }}" class="btn btn-primary">{{ t('share') }} <span>→</span></a>
             {% else %}
-                <a href="{{ url_for('dashboard') }}" class="btn btn-primary">Open dashboard <span>→</span></a>
+                <a href="{{ url_for('dashboard') }}" class="btn btn-primary">{{ t('open_dashboard') }} <span>→</span></a>
             {% endif %}
-            <a href="{{ url_for('track_suggestion') }}" class="btn btn-secondary">Track progress</a>
+            <a href="{{ url_for('track_suggestion') }}" class="btn btn-secondary">{{ t('track_progress') }}</a>
         </div>
     </div>
     <div class="hero-visual" aria-hidden="true">
@@ -23,37 +62,37 @@
         <div class="orbit orbit-two"></div>
         <div class="voice-card">
             <span class="voice-icon">✦</span>
-            <span class="voice-label">Community update</span>
-            <strong>What should we improve next?</strong>
+            <span class="voice-label">{{ t('community') }}</span>
+            <strong>{{ t('hero_title') }}</strong>
             <div class="voice-progress"><span></span></div>
-            <small>Ideas turn into action</small>
+            <small>{{ t('process') }}</small>
         </div>
     </div>
 </section>
 
 <section class="process-section">
     <div class="section-heading">
-        <span class="eyebrow">Simple and transparent</span>
-        <h2>From idea to impact</h2>
+        <span class="eyebrow">{{ t('simple') }}</span>
+        <h2>{{ t('process') }}</h2>
     </div>
     <div class="process-grid">
         <article class="process-card">
             <span class="step-number">01</span>
             <div class="process-icon">↗</div>
-            <h3>Submit your idea</h3>
-            <p>Tell us what could work better in your community.</p>
+            <h3>{{ t('submit_idea') }}</h3>
+            <p>{{ t('submit_idea_text') }}</p>
         </article>
         <article class="process-card">
             <span class="step-number">02</span>
             <div class="process-icon">◎</div>
-            <h3>We review it</h3>
-            <p>Local staff assess the suggestion and assign an update.</p>
+            <h3>{{ t('review') }}</h3>
+            <p>{{ t('review_text') }}</p>
         </article>
         <article class="process-card">
             <span class="step-number">03</span>
             <div class="process-icon">✓</div>
-            <h3>Track the outcome</h3>
-            <p>Follow every stage using your private tracking ID.</p>
+            <h3>{{ t('track_outcome') }}</h3>
+            <p>{{ t('track_outcome_text') }}</p>
         </article>
     </div>
 </section>
@@ -61,9 +100,8 @@
 <section class="purpose-strip">
     <p>“Small ideas become stronger communities when they are heard.”</p>
     {% if not current_user.is_authenticated or current_user.role not in ["admin", "staff"] %}
-        <a href="{{ url_for('submit') }}" class="text-link">Add your voice <span>→</span></a>
+        <a href="{{ url_for('submit') }}" class="text-link">{{ t('add_voice') }} <span>→</span></a>
     {% else %}
-        <a href="{{ url_for('manage_suggestions') }}" class="text-link">Manage suggestions <span>→</span></a>
     {% endif %}
 </section>
 {% endblock %}

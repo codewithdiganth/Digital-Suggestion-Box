@@ -126,6 +126,20 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         manage = self.client.get("/admin/support")
         self.assertEqual(manage.status_code, 200)
         self.assertIn(b"SUP-", manage.data)
+        self.assertIn(b"Closed", manage.data)
+
+        too_long_reply = self.client.post(
+            f"/admin/support/{ticket_id}/update",
+            data={
+                "status": "Resolved",
+                "response": "x" * 5001,
+            },
+        )
+        self.assertEqual(too_long_reply.status_code, 302)
+        with self.app.app_context():
+            ticket = db.session.get(SupportTicket, ticket_id)
+            self.assertEqual(ticket.status, "Open")
+            self.assertIsNone(ticket.response)
 
         updated = self.client.post(
             f"/admin/support/{ticket_id}/update",
@@ -144,6 +158,95 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
                 ticket.response,
                 "Please use the 8-digit tracking ID.",
             )
+            ticket_code = ticket.ticket_id
+
+        citizen_lookup = self.client.get(
+            "/support/track",
+            query_string={"ticket_id": ticket_code},
+        )
+        self.assertIn(b"Please use the 8-digit tracking ID.", citizen_lookup.data)
+        self.assertNotIn(b"Test Citizen", citizen_lookup.data)
+        self.assertNotIn(b"citizen@example.test", citizen_lookup.data)
+        self.assertNotIn(b"Cannot track my suggestion", citizen_lookup.data)
+
+        closed = self.client.post(
+            f"/admin/support/{ticket_id}/update",
+            data={
+                "status": "Closed",
+                "response": "The support request is now closed.",
+            },
+        )
+        self.assertEqual(closed.status_code, 302)
+        closed_filter = self.client.get(
+            "/admin/support",
+            query_string={"status": "Closed"},
+        )
+        self.assertEqual(closed_filter.status_code, 200)
+        self.assertIn(b"The support request is now closed.", closed_filter.data)
+        citizen_lookup = self.client.get(
+            "/support/track",
+            query_string={"ticket_id": ticket_code},
+        )
+        self.assertIn(b"Closed", citizen_lookup.data)
+        self.assertIn(b"The support request is now closed.", citizen_lookup.data)
+
+        with self.app.app_context():
+            ticket = db.session.get(SupportTicket, ticket_id)
+            self.assertEqual(ticket.status, "Closed")
+            self.assertIsNotNone(ticket.resolved_at)
+            log = ActivityLog.query.filter_by(
+                action="Support Ticket Updated"
+            ).order_by(ActivityLog.id.desc()).first()
+            self.assertEqual(log.user_id, self.admin_id)
+            self.assertIn("Resolved to Closed", log.details)
+            self.assertIn("Administrator reply updated", log.details)
+
+    def test_citizen_can_check_support_ticket_without_private_details(self):
+        created = self.client.post(
+            "/support",
+            data={
+                "name": "PRIVATE_CITIZEN_NAME",
+                "contact": "PRIVATE_CONTACT",
+                "email": "",
+                "subject": "PRIVATE_SUBJECT",
+                "category": "Tracking",
+                "message": "PRIVATE_MESSAGE",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(created.status_code, 200)
+        with self.app.app_context():
+            ticket = SupportTicket.query.one()
+            ticket_id = ticket.ticket_id
+
+        self.assertIn(ticket_id.encode(), created.data)
+        status_response = self.client.get(
+            "/support/track",
+            query_string={"ticket_id": ticket_id.lower()},
+        )
+        self.assertEqual(status_response.status_code, 200)
+        self.assertIn(ticket_id.encode(), status_response.data)
+        self.assertIn(b"Open", status_response.data)
+        for private_value in (
+            b"PRIVATE_CITIZEN_NAME",
+            b"PRIVATE_CONTACT",
+            b"PRIVATE_SUBJECT",
+            b"PRIVATE_MESSAGE",
+        ):
+            self.assertNotIn(private_value, status_response.data)
+
+        unknown = self.client.get(
+            "/support/track",
+            query_string={"ticket_id": "SUP-00000000"},
+        )
+        malformed = self.client.get(
+            "/support/track",
+            query_string={"ticket_id": "not-a-ticket"},
+        )
+        self.assertEqual(unknown.status_code, 200)
+        self.assertEqual(malformed.status_code, 200)
+        self.assertIn(b"We couldn&#39;t find that ticket", unknown.data)
+        self.assertIn(b"We couldn&#39;t find that ticket", malformed.data)
 
     def test_support_email_and_categories(self):
         page = self.client.get("/support")
@@ -216,6 +319,9 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Suggestion submitted successfully", response.data)
+        self.assertIn(b'id="tracking-confirmation-id"', response.data)
+        self.assertIn(b'id="copy-tracking-id"', response.data)
+        self.assertIn(b"Save this tracking ID", response.data)
 
         with self.app.app_context():
             submitted = Suggestion.query.filter_by(
@@ -294,6 +400,116 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         )
         self.assertIn(b"Enter a valid tracking ID.", malformed.data)
 
+    def test_citizen_submission_validation_and_html_escaping(self):
+        base_data = {
+            "name": "Citizen",
+            "title": "Road repair request",
+            "category": "Roads and Infrastructure",
+            "ward": "Ward 1",
+            "description": "Repair a damaged road.",
+        }
+        cases = (
+            ({**base_data, "description": " "}, "Please fill in all fields."),
+            ({**base_data, "description": "x" * 5001}, "under 5000 characters"),
+            ({**base_data, "title": "x" * 151}, "fields are too long"),
+            ({**base_data, "category": "Made up"}, "valid suggestion category"),
+        )
+        for data, message in cases:
+            response = self.client.post(
+                "/submit",
+                data=data,
+                follow_redirects=True,
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(message.encode(), response.data)
+
+        with self.app.app_context():
+            self.assertEqual(Suggestion.query.count(), 1)
+
+        malicious = {
+            **base_data,
+            "title": "<script>alert(1)</script>",
+            "description": "<img src=x onerror=alert(1)>",
+        }
+        response = self.client.post(
+            "/submit",
+            data=malicious,
+            follow_redirects=True,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b"<img src=x onerror=alert(1)>", response.data)
+
+        with self.app.app_context():
+            suggestion = Suggestion.query.filter_by(
+                title=malicious["title"]
+            ).one()
+            suggestion_id = suggestion.id
+
+        self.sign_in_as(self.staff_id)
+        detail = self.client.get(f"/admin/suggestions/{suggestion_id}")
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotIn(b"<img src=x onerror=alert(1)>", detail.data)
+        self.assertIn(b"&lt;img src=x onerror=alert(1)&gt;", detail.data)
+
+
+    def test_public_tracking_maps_legacy_pending_without_changing_record(self):
+        with self.app.app_context():
+            suggestion = db.session.get(Suggestion, self.suggestion_id)
+            suggestion.status = "Pending"
+            db.session.commit()
+
+        page = self.client.get(
+            "/track",
+            query_string={"tracking_id": self.tracking_id},
+        )
+        self.assertIn(b"Received", page.data)
+        self.assertNotIn(b"<strong>Pending</strong>", page.data)
+
+        api = self.client.get(f"/api/suggestions/{self.tracking_id}")
+        self.assertEqual(api.get_json()["suggestion"]["status"], "Received")
+
+        with self.app.app_context():
+            suggestion = db.session.get(Suggestion, self.suggestion_id)
+            self.assertEqual(suggestion.status, "Pending")
+
+    def test_suggestion_api_requires_csrf_but_html_form_remains_valid(self):
+        self.app.config["WTF_CSRF_ENABLED"] = True
+        client = self.app.test_client()
+
+        api_response = client.post(
+            "/api/suggestions",
+            json={
+                "name": "CSRF Test Citizen",
+                "title": "Test API protection",
+                "category": "Other",
+                "description": "This request should be rejected without CSRF.",
+            },
+        )
+        self.assertEqual(api_response.status_code, 400)
+
+        submit_page = client.get("/submit")
+        self.assertEqual(submit_page.status_code, 200)
+        html = submit_page.get_data(as_text=True)
+        token_match = re.search(
+            r'<input type="hidden" name="csrf_token" value="([^"]+)">',
+            html,
+        )
+        self.assertIsNotNone(token_match)
+
+        form_response = client.post(
+            "/submit",
+            data={
+                "csrf_token": token_match.group(1),
+                "name": "CSRF Form Citizen",
+                "title": "Valid HTML submission",
+                "category": "Other",
+                "description": "This form submission should pass CSRF validation.",
+            },
+        )
+        self.assertEqual(form_response.status_code, 302)
+
+        self.app.config["WTF_CSRF_ENABLED"] = False
+
     def test_custom_403_404_and_500_pages(self):
         missing = self.client.get("/missing-test-page")
         self.assertEqual(missing.status_code, 404)
@@ -320,6 +536,24 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         server_error = self.client.get("/__test__/500")
         self.assertEqual(server_error.status_code, 500)
         self.assertIn(b"Something went wrong", server_error.data)
+
+    def test_kannada_language_switch_persists_on_citizen_pages(self):
+        switch = self.client.get("/set-language/kn", follow_redirects=True)
+        self.assertEqual(switch.status_code, 200)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["language"], "kn")
+
+        for path in ("/", "/submit", "/track", "/support", "/login"):
+            page = self.client.get(path)
+            html = page.get_data(as_text=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn('<html lang="kn">', html)
+            self.assertIn("ಕನ್ನಡ", html)
+
+        not_found = self.client.get("/missing-bilingual-page")
+        self.assertEqual(not_found.status_code, 404)
+        self.assertIn('<html lang="kn">', not_found.get_data(as_text=True))
+        self.assertIn("ಪುಟ ಸಿಗಲಿಲ್ಲ", not_found.get_data(as_text=True))
 
     def test_ai_chat_fallback_and_validation(self):
         non_object = self.client.post("/api/ai/chat", json=["message"])
@@ -925,6 +1159,172 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/users").status_code, 200)
         self.assertEqual(self.client.get("/admin/activity").status_code, 200)
 
+    def test_stage_two_backend_permission_matrix(self):
+        staff_paths = (
+            "/admin/users",
+            "/admin/users/create",
+            f"/admin/users/{self.admin_id}/edit",
+        )
+
+        self.sign_in_as(self.staff_id)
+        for path in staff_paths:
+            self.assertEqual(
+                self.client.get(path).status_code,
+                403,
+                path,
+            )
+
+        for path in (
+            f"/admin/users/{self.admin_id}/toggle",
+            f"/admin/users/{self.admin_id}/reset-password",
+        ):
+            self.assertEqual(
+                self.client.post(path).status_code,
+                403,
+                path,
+            )
+
+        self.assertEqual(self.client.get("/submit").status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                "/submit",
+                data={
+                    "name": "Staff",
+                    "title": "Unauthorized",
+                    "category": "Other",
+                    "description": "This must not be accepted.",
+                },
+            ).status_code,
+            403,
+        )
+
+    def test_citizen_cannot_access_staff_or_admin_pages_and_apis(self):
+        with self.app.app_context():
+            citizen = User(
+                username="boundary-citizen",
+                password_hash=generate_password_hash("citizen-password"),
+                role="citizen",
+                is_active=True,
+                must_change_password=False,
+            )
+            db.session.add(citizen)
+            db.session.commit()
+            citizen_id = citizen.id
+
+        self.sign_in_as(citizen_id)
+        protected_gets = (
+            "/dashboard",
+            "/admin/users",
+            "/admin/users/create",
+            "/admin/suggestions",
+            "/admin/activity",
+            "/staff/activity",
+            "/admin/support",
+            "/api/suggestions",
+        )
+        for path in protected_gets:
+            response = self.client.get(path)
+            self.assertIn(response.status_code, (302, 403), path)
+
+        protected_posts = (
+            ("/admin/users/create", {}),
+            (f"/admin/users/{self.staff_id}/toggle", {}),
+            (f"/admin/users/{self.staff_id}/reset-password", {}),
+            (
+                f"/admin/suggestions/{self.suggestion_id}/update",
+                {"status": "Solved"},
+            ),
+        )
+        for path, data in protected_posts:
+            response = self.client.post(path, data=data)
+            self.assertIn(response.status_code, (302, 403), path)
+
+        self.sign_in_as(self.admin_id)
+        self.assertEqual(self.client.get("/submit").status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                "/api/suggestions",
+                json={
+                    "name": "Admin",
+                    "category": "Other",
+                    "description": "This must not be accepted.",
+                },
+            ).status_code,
+            403,
+        )
+
+    def test_staff_and_citizen_cannot_mutate_admin_resources(self):
+        with self.app.app_context():
+            citizen = User(
+                username="admin-boundary-citizen",
+                password_hash=generate_password_hash("citizen-password"),
+                role="citizen",
+                is_active=True,
+                must_change_password=False,
+            )
+            ticket = SupportTicket(
+                ticket_id="SUP-ABCDEF12",
+                name="Private Citizen",
+                contact="private-contact",
+                subject="Private support subject",
+                category="Tracking",
+                message="Private support message",
+                status="Open",
+            )
+            db.session.add_all([citizen, ticket])
+            db.session.commit()
+            citizen_id = citizen.id
+            ticket_id = ticket.id
+            staff_hash = db.session.get(User, self.staff_id).password_hash
+
+        write_requests = (
+            (
+                "/admin/users/create",
+                {
+                    "role": "staff",
+                    "full_name": "Unauthorized Staff",
+                    "username": "unauthorized-staff",
+                    "mobile_number": "+15551230001",
+                },
+            ),
+            (
+                f"/admin/users/{self.staff_id}/edit",
+                {
+                    "full_name": "Changed Staff",
+                    "username": "test-staff",
+                    "mobile_number": "+15551230002",
+                    "role": "staff",
+                },
+            ),
+            (f"/admin/users/{self.staff_id}/toggle", {}),
+            (f"/admin/users/{self.staff_id}/reset-password", {}),
+            (
+                f"/admin/support/{ticket_id}/update",
+                {
+                    "status": "Closed",
+                    "response": "Unauthorized reply",
+                },
+            ),
+        )
+
+        for user_id in (citizen_id, self.staff_id):
+            self.sign_in_as(user_id)
+            for path, data in write_requests:
+                response = self.client.post(path, data=data)
+                self.assertEqual(response.status_code, 403, path)
+
+        with self.app.app_context():
+            self.assertIsNone(User.query.filter_by(
+                username="unauthorized-staff"
+            ).first())
+            staff = db.session.get(User, self.staff_id)
+            self.assertEqual(staff.password_hash, staff_hash)
+            self.assertTrue(staff.is_active)
+            ticket = db.session.get(SupportTicket, ticket_id)
+            self.assertEqual(ticket.status, "Open")
+            self.assertIsNone(ticket.response)
+            self.assertEqual(ActivityLog.query.count(), 0)
+
     def test_staff_and_admin_end_to_end_workflow(self):
         with self.app.app_context():
             staff = db.session.get(User, self.staff_id)
@@ -976,6 +1376,10 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertEqual(tracked.status_code, 200)
         self.assertIn(b"Solved", tracked.data)
         self.assertIn(b"The repair is complete.", tracked.data)
+        staff_activity = self.client.get("/staff/activity")
+        self.assertEqual(staff_activity.status_code, 200)
+        self.assertIn(b"Suggestion Updated", staff_activity.data)
+        self.assertIn(self.tracking_id.encode(), staff_activity.data)
         with self.app.app_context():
             history = StatusHistory.query.filter_by(
                 suggestion_id=self.suggestion_id
@@ -983,6 +1387,12 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             self.assertTrue(history)
             self.assertEqual(history[0].status, "Solved")
             self.assertEqual(history[0].remark, "The repair is complete.")
+            activity = ActivityLog.query.filter_by(
+                action="Suggestion Updated"
+            ).one()
+            self.assertEqual(activity.user_id, self.staff_id)
+            self.assertIn("Received to Solved", activity.details)
+            self.assertIsNotNone(activity.created_at)
 
         self.client.get("/logout")
         admin_login = self.client.post(
@@ -1027,12 +1437,12 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
                 suggestion.officer_remark,
                 "The repair is being reviewed.",
             )
-            self.assertEqual(
-                ActivityLog.query.filter_by(
-                    action="Suggestion Updated"
-                ).count(),
-                1,
-            )
+            activity = ActivityLog.query.filter_by(
+                action="Suggestion Updated"
+            ).one()
+            self.assertEqual(activity.user_id, self.staff_id)
+            self.assertIn("Received to In Progress", activity.details)
+            self.assertIsNotNone(activity.created_at)
 
         invalid = self.client.post(
             f"/admin/suggestions/{self.suggestion_id}/update",
@@ -1050,6 +1460,149 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
                 suggestion.officer_remark,
                 "The repair is being reviewed.",
             )
+
+    def test_staff_list_filters_and_limits_results(self):
+        with self.app.app_context():
+            db.session.add_all([
+                Suggestion(
+                    name=f"Water Citizen {index}",
+                    title=f"Water issue {index}",
+                    category="Water Supply",
+                    description=f"Water supply complaint fixture {index:03d}.",
+                    status="Received",
+                    ward="Ward 2",
+                )
+                for index in range(105)
+            ])
+            db.session.commit()
+
+        self.sign_in_as(self.staff_id)
+        filtered = self.client.get(
+            "/admin/suggestions",
+            query_string={
+                "status": "Received",
+                "category": "Water Supply",
+                "ward": "Ward 2",
+            },
+        )
+        self.assertEqual(filtered.status_code, 200)
+        self.assertIn(b"100 / 105 records", filtered.data)
+        self.assertEqual(filtered.data.count(b"<tr>") - 1, 100)
+
+        searched = self.client.get(
+            "/admin/suggestions",
+            query_string={
+                "search": "complaint fixture 007",
+                "status": "Received",
+                "category": "Water Supply",
+                "ward": "Ward 2",
+            },
+        )
+        self.assertIn(b"1 / 1 records", searched.data)
+        self.assertIn(b"Water Citizen 7", searched.data)
+
+    def test_staff_dashboard_has_recent_suggestions_and_private_activity_scope(self):
+        with self.app.app_context():
+            other_staff = User(
+                username="other-staff",
+                password_hash=generate_password_hash("other-password"),
+                role="staff",
+                is_active=True,
+                must_change_password=False,
+            )
+            recent = Suggestion(
+                name="Recent Citizen",
+                title="RECENT_STAFF_DASHBOARD_ITEM",
+                category="Roads",
+                description="Recently submitted road issue.",
+                status="Received",
+            )
+            db.session.add_all([other_staff, recent])
+            db.session.flush()
+            db.session.add_all([
+                ActivityLog(
+                    user_id=self.staff_id,
+                    action="Suggestion Updated",
+                    details="OWN_STAFF_ACTIVITY",
+                ),
+                ActivityLog(
+                    user_id=other_staff.id,
+                    action="Suggestion Updated",
+                    details="OTHER_STAFF_ACTIVITY",
+                ),
+            ])
+            db.session.commit()
+
+        self.sign_in_as(self.staff_id)
+        dashboard = self.client.get("/dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b"RECENT_STAFF_DASHBOARD_ITEM", dashboard.data)
+        self.assertIn(b"OWN_STAFF_ACTIVITY", dashboard.data)
+        self.assertNotIn(b"OTHER_STAFF_ACTIVITY", dashboard.data)
+
+        staff_log = self.client.get("/staff/activity")
+        self.assertIn(b"OWN_STAFF_ACTIVITY", staff_log.data)
+        self.assertNotIn(b"OTHER_STAFF_ACTIVITY", staff_log.data)
+
+        self.sign_in_as(self.admin_id)
+        admin_log = self.client.get("/admin/activity")
+        self.assertIn(b"OTHER_STAFF_ACTIVITY", admin_log.data)
+
+    def test_staff_category_recommendation_does_not_change_suggestion(self):
+        self.sign_in_as(self.staff_id)
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            response = self.client.post(
+                f"/api/ai/staff/suggestions/{self.suggestion_id}/category"
+            )
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["category"], "Roads and Infrastructure")
+        self.assertTrue(payload["recommendation_only"])
+
+        with self.app.app_context():
+            suggestion = db.session.get(Suggestion, self.suggestion_id)
+            self.assertEqual(suggestion.category, "Roads")
+            self.assertEqual(suggestion.status, "Received")
+
+    def test_staff_login_supports_username_mobile_generic_errors_and_rate_limit(self):
+        with self.app.app_context():
+            staff = db.session.get(User, self.staff_id)
+            staff.mobile_number = "+15551234567"
+            db.session.commit()
+
+        username_login = self.client.post(
+            "/login",
+            data={"identifier": "test-staff", "password": "test-staff-password"},
+        )
+        self.assertEqual(username_login.headers["Location"], "/dashboard")
+        self.client.get("/logout")
+
+        mobile_login = self.client.post(
+            "/login",
+            data={"identifier": "+1 (555) 123-4567", "password": "test-staff-password"},
+        )
+        self.assertEqual(mobile_login.headers["Location"], "/dashboard")
+        self.client.get("/logout")
+
+        wrong_password = self.client.post(
+            "/login",
+            data={"identifier": "test-staff", "password": "wrong-password"},
+        )
+        self.assertIn(b"Invalid User ID or password.", wrong_password.data)
+        self.assertNotIn(b"username is incorrect", wrong_password.data.lower())
+
+        identifier = "stage-c-rate-limit-user"
+        for _ in range(5):
+            self.client.post(
+                "/login",
+                data={"identifier": identifier, "password": "wrong-password"},
+            )
+        limited = self.client.post(
+            "/login",
+            data={"identifier": identifier, "password": "wrong-password"},
+            follow_redirects=True,
+        )
+        self.assertIn(b"Too many login attempts", limited.data)
 
     def test_dashboard_counts_statuses_and_categories(self):
         with self.app.app_context():
@@ -1069,7 +1622,12 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             ])
             db.session.commit()
 
-        self.sign_in_as(self.staff_id)
+        self.sign_in_as(self.admin_id)
+        with self.app.app_context():
+            saved_suggestions = {
+                suggestion.id: (suggestion.category, suggestion.status)
+                for suggestion in Suggestion.query.all()
+            }
         response = self.client.get("/dashboard")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Total suggestions: <strong>3</strong>", response.data)
@@ -1089,6 +1647,13 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
 
         with self.app.app_context():
             suggestions = Suggestion.query.all()
+            self.assertEqual(
+                {
+                    suggestion.id: (suggestion.category, suggestion.status)
+                    for suggestion in suggestions
+                },
+                saved_suggestions,
+            )
             summary = generate_staff_summary(
                 suggestions,
                 category_counts={"Roads": 2, "Water": 1},
@@ -1140,6 +1705,157 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertIn(b"test-admin", response.data)
         self.assertIn(b"Test Action", response.data)
         self.assertIn(b"Test activity details.", response.data)
+
+    def test_successful_login_and_password_change_are_audited(self):
+        login = self.client.post(
+            "/login",
+            data={
+                "identifier": "test-admin",
+                "password": "test-admin-password",
+            },
+        )
+        self.assertEqual(login.status_code, 302)
+
+        with self.app.app_context():
+            login_log = ActivityLog.query.filter_by(
+                action="User Login",
+                user_id=self.admin_id,
+            ).one()
+            self.assertIn("Successful login", login_log.details)
+            self.assertNotIn("test-admin-password", login_log.details)
+            self.assertIsNotNone(login_log.created_at)
+
+        changed = self.client.post(
+            "/change-password",
+            data={
+                "current_password": "test-admin-password",
+                "new_password": "updated-admin-password",
+                "confirm_password": "updated-admin-password",
+            },
+        )
+        self.assertEqual(changed.status_code, 302)
+
+        with self.app.app_context():
+            password_log = ActivityLog.query.filter_by(
+                action="Password Changed",
+                user_id=self.admin_id,
+            ).one()
+            self.assertIn("Password changed", password_log.details)
+            self.assertNotIn("updated-admin-password", password_log.details)
+
+        activity_page = self.client.get("/admin/activity")
+        self.assertIn(b"User Login", activity_page.data)
+        self.assertIn(b"Password Changed", activity_page.data)
+
+    def test_admin_can_create_admin_with_one_time_temporary_password(self):
+        self.sign_in_as(self.admin_id)
+        create_page = self.client.get("/admin/users/create")
+        self.assertIn(b'value="admin"', create_page.data)
+
+        response = self.client.post(
+            "/admin/users/create",
+            data={
+                "role": "admin",
+                "full_name": "Second Administrator",
+                "username": "second-admin",
+                "mobile_number": "+15551239876",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        password_match = re.search(
+            rb'id="temporary-password">([^<]+)</code>',
+            response.data,
+        )
+        self.assertIsNotNone(password_match)
+        temporary_password = password_match.group(1).decode()
+
+        with self.app.app_context():
+            account = User.query.filter_by(username="second-admin").one()
+            self.assertEqual(account.role, "admin")
+            self.assertTrue(account.is_active)
+            self.assertTrue(account.must_change_password)
+            self.assertTrue(
+                check_password_hash(account.password_hash, temporary_password)
+            )
+            log = ActivityLog.query.filter_by(
+                action="User Created",
+                user_id=self.admin_id,
+            ).one()
+            self.assertNotIn(temporary_password, log.details)
+
+        users_page = self.client.get("/admin/users")
+        self.assertNotIn(temporary_password.encode(), users_page.data)
+
+        self.client.get("/logout")
+        login = self.client.post(
+            "/login",
+            data={
+                "identifier": "second-admin",
+                "password": temporary_password,
+            },
+        )
+        self.assertEqual(login.status_code, 302)
+        forced_change = self.client.get("/dashboard")
+        self.assertEqual(forced_change.status_code, 302)
+        self.assertIn("/change-password", forced_change.headers["Location"])
+
+    def test_admin_account_activation_and_last_admin_protections(self):
+        with self.app.app_context():
+            staff = User(
+                username="toggle-staff",
+                password_hash=generate_password_hash("staff-password"),
+                role="staff",
+                is_active=True,
+                must_change_password=False,
+            )
+            db.session.add(staff)
+            db.session.commit()
+            staff_id = staff.id
+
+        self.sign_in_as(self.admin_id)
+        deactivated = self.client.post(f"/admin/users/{staff_id}/toggle")
+        self.assertEqual(deactivated.status_code, 302)
+        with self.app.app_context():
+            staff = db.session.get(User, staff_id)
+            self.assertFalse(staff.is_active)
+
+        reactivated = self.client.post(f"/admin/users/{staff_id}/toggle")
+        self.assertEqual(reactivated.status_code, 302)
+        with self.app.app_context():
+            staff = db.session.get(User, staff_id)
+            self.assertTrue(staff.is_active)
+            changes = ActivityLog.query.filter_by(
+                action="User Status Changed",
+                user_id=self.admin_id,
+            ).all()
+            self.assertEqual(len(changes), 2)
+
+        self_deactivated = self.client.post(
+            f"/admin/users/{self.admin_id}/toggle",
+            follow_redirects=True,
+        )
+        self.assertIn(b"You cannot deactivate your own account.", self_deactivated.data)
+        self_demoted = self.client.post(
+            f"/admin/users/{self.admin_id}/edit",
+            data={
+                "full_name": "Test Administrator",
+                "username": "test-admin",
+                "mobile_number": "+15550000001",
+                "role": "staff",
+            },
+            follow_redirects=True,
+        )
+        self.assertIn(b"You cannot change your own account role.", self_demoted.data)
+
+        with self.app.app_context():
+            admin = db.session.get(User, self.admin_id)
+            self.assertTrue(admin.is_active)
+            self.assertEqual(admin.role, "admin")
+            self.assertEqual(
+                User.query.filter_by(role="admin", is_active=True).count(),
+                1,
+            )
 
     def test_admin_creates_citizen_with_one_time_temporary_password(self):
         self.sign_in_as(self.admin_id)

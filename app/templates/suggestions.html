@@ -5,40 +5,40 @@
 {% block content %}
 <div class="dashboard-header">
     <div>
-        <span class="eyebrow">Suggestion management</span>
-        <h1>Citizen suggestions</h1>
+        <span class="eyebrow">{{ t('suggestion_management') }}</span>
+        <h1>{{ t('citizen_suggestions') }}</h1>
     </div>
-    <span class="count-badge">{{ suggestions|length }} records</span>
+    <span class="count-badge">{{ suggestions|length }} / {{ total_count }} {{ t('records') }}</span>
 </div>
 
 <section class="form-container filter-panel">
     <form method="GET" action="{{ url_for('manage_suggestions') }}" class="management-filter">
         <div class="field search-field">
-            <label for="search">Search</label>
+            <label for="search">{{ t('search') }}</label>
             <input type="text" id="search" name="search" placeholder="Tracking ID, name or description" value="{{ search }}">
         </div>
         <div class="field">
-            <label for="status">Status</label>
+            <label for="status">{{ t('status') }}</label>
             <select id="status" name="status">
-                <option value="">All statuses</option>
+                <option value="">{{ t('all_statuses') }}</option>
                 {% for item in ["Received", "In Progress", "Solved"] %}
-                    <option value="{{ item }}" {% if selected_status == item %}selected{% endif %}>{{ item }}</option>
+                    <option value="{{ item }}" {% if selected_status == item %}selected{% endif %}>{{ translate_status(item) }}</option>
                 {% endfor %}
             </select>
         </div>
         <div class="field">
-            <label for="category">Category</label>
+            <label for="category">{{ t('category') }}</label>
             <select id="category" name="category">
-                <option value="">All categories</option>
+                <option value="">{{ t('all_categories') }}</option>
                 {% for item in categories %}
-                    <option value="{{ item }}" {% if selected_category == item %}selected{% endif %}>{{ item }}</option>
+                    <option value="{{ item }}" {% if selected_category == item %}selected{% endif %}>{{ translate_category(item) }}</option>
                 {% endfor %}
             </select>
         </div>
         <div class="field">
-            <label for="ward">Ward</label>
+            <label for="ward">{{ t('ward_label') }}</label>
             <select id="ward" name="ward">
-                <option value="">All wards</option>
+                <option value="">{{ t('all_wards') }}</option>
                 {% for item in wards %}
                     <option value="{{ item }}" {% if selected_ward == item %}selected{% endif %}>{{ item }}</option>
                 {% endfor %}
@@ -53,8 +53,8 @@
                 {% endfor %}
             </select>
         </div>
-        <button type="submit" class="btn filter-button">Apply</button>
-        <a class="clear-filter" href="{{ url_for('manage_suggestions') }}">Clear</a>
+        <button type="submit" class="btn filter-button">{{ t('apply') }}</button>
+        <a class="clear-filter" href="{{ url_for('manage_suggestions') }}">{{ t('clear') }}</a>
     </form>
 </section>
 

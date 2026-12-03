@@ -5,8 +5,8 @@
 {% block content %}
 <section class="content-header">
     <span class="eyebrow">404</span>
-    <h1>Page not found</h1>
-    <p>The page you requested could not be found.</p>
-    <a class="btn btn-primary" href="{{ url_for('home') }}">Return home</a>
+    <h1>{{ t('not_found_title') }}</h1>
+    <p>{{ t('not_found_text') }}</p>
+    <a class="btn btn-primary" href="{{ url_for('home') }}">{{ t('return_home') }}</a>
 </section>
 {% endblock %}

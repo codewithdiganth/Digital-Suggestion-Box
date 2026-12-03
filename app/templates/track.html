@@ -5,38 +5,38 @@
 {% block content %}
 <div class="content-header">
     <span class="eyebrow">Suggestion tracker</span>
-    <h1>Follow its progress</h1>
-    <p>Enter the tracking ID from your submission receipt.</p>
+    <h1>{{ t('tracking_title') }}</h1>
+    <p>{{ t('tracking_intro') }}</p>
 </div>
 <section class="track-layout">
     <div class="form-card track-search">
         <form method="GET" action="{{ url_for('track_suggestion') }}" class="modern-form">
             <div class="field">
-                <label for="tracking_id">Tracking ID</label>
-                <input type="text" id="tracking_id" name="tracking_id" value="{{ tracking_id }}" placeholder="Enter 8-digit ID" inputmode="numeric" pattern="[0-9]{8}" required>
+                <label for="tracking_id">{{ t('tracking_id') }}</label>
+                <input type="text" id="tracking_id" name="tracking_id" value="{{ tracking_id }}" placeholder="{{ t('tracking_id') }}" inputmode="numeric" pattern="[0-9]{8}" required>
             </div>
-            <button type="submit" class="btn btn-primary btn-full">Check status <span>→</span></button>
+            <button type="submit" class="btn btn-primary btn-full">{{ t('check_status') }} <span>→</span></button>
         </form>
     </div>
     {% if error %}
-        <div class="track-empty" role="alert"><span>!</span><div><strong>We couldn’t find that</strong><p>{{ error }}</p></div></div>
+        <div class="track-empty" role="alert"><span>!</span><div><strong>{{ t('not_found') }}</strong><p>{{ error }}</p></div></div>
     {% endif %}
     {% if suggestion %}
         <div class="status-card">
             <div class="status-card-head">
                 <div>
-                    <span class="eyebrow">Suggestion status</span>
-                    <h2>{{ suggestion.category }}</h2>
+                    <span class="eyebrow">{{ t('suggestion_status') }}</span>
+                    <h2>{{ translate_category(suggestion.category) }}</h2>
                 </div>
-                <span class="status-pill status-{{ suggestion.status|lower|replace(' ', '-') }}">{{ suggestion.status }}</span>
+                <span class="status-pill status-{{ public_status|lower|replace(' ', '-') }}">{{ translate_status(public_status) }}</span>
             </div>
             <div class="tracking-details">
-                <div><span>Tracking ID</span><strong class="tracking-code">{{ suggestion.tracking_id }}</strong></div>
-                <div><span>Category</span><strong>{{ suggestion.category }}</strong></div>
-                <div><span>Status</span><strong>{{ suggestion.status }}</strong></div>
-                <div><span>Created date</span><strong>{{ suggestion.created_at.strftime("%d %b %Y") }}</strong></div>
-                <div><span>Officer remark</span><strong>{{ suggestion.officer_remark or "No officer remark provided." }}</strong></div>
-                <div><span>Last updated</span><strong>{{ last_updated_at.strftime("%d %b %Y") }}</strong></div>
+                <div><span>{{ t('tracking_id') }}</span><strong class="tracking-code">{{ suggestion.tracking_id }}</strong></div>
+                <div><span>{{ t('category') }}</span><strong>{{ translate_category(suggestion.category) }}</strong></div>
+                <div><span>{{ t('status') }}</span><strong>{{ translate_status(public_status) }}</strong></div>
+                <div><span>{{ t('created_date') }}</span><strong>{{ suggestion.created_at.strftime("%d %b %Y") }}</strong></div>
+                <div><span>{{ t('officer_remark') }}</span><strong>{{ suggestion.officer_remark or t('no_remark') }}</strong></div>
+                <div><span>{{ t('last_updated') }}</span><strong>{{ last_updated_at.strftime("%d %b %Y") }}</strong></div>
             </div>
         </div>
     {% endif %}

@@ -5,8 +5,8 @@
 {% block content %}
 <section class="content-header">
     <span class="eyebrow">403</span>
-    <h1>Access denied</h1>
-    <p>You do not have permission to view this page.</p>
-    <a class="btn btn-primary" href="{{ url_for('home') }}">Return home</a>
+    <h1>{{ t('forbidden') }}</h1>
+    <p>{{ t('forbidden_text') }}</p>
+    <a class="btn btn-primary" href="{{ url_for('home') }}">{{ t('return_home') }}</a>
 </section>
 {% endblock %}

@@ -7,9 +7,9 @@
 
 <section class="form-container create-user-container">
 
-    <h2>Create Account</h2>
+    <h2>{{ t('create_account') }}</h2>
 
-    <p>Create a citizen or staff account. A secure temporary password will be shown once after creation.</p>
+    <p>{{ t('create_user_intro') }}</p>
 
     <form method="POST" action="{{ url_for('create_user') }}">
 
@@ -19,13 +19,14 @@
             value="{{ csrf_token() }}"
         >
 
-        <label for="role">Account Role</label>
+        <label for="role">{{ t('role') }}</label>
         <select id="role" name="role" required>
-            <option value="citizen" {% if form_data.role == "citizen" %}selected{% endif %}>Citizen</option>
-            <option value="staff" {% if form_data.role == "staff" %}selected{% endif %}>Staff</option>
+            <option value="citizen" {% if form_data.role == "citizen" %}selected{% endif %}>{{ t('citizen') }}</option>
+            <option value="staff" {% if form_data.role == "staff" %}selected{% endif %}>{{ t('staff_role') }}</option>
+            <option value="admin" {% if form_data.role == "admin" %}selected{% endif %}>{{ t('administrator') }}</option>
         </select>
 
-        <label for="full_name">Full Name</label>
+        <label for="full_name">{{ t('full_name') }}</label>
         <input
             type="text"
             id="full_name"
@@ -48,9 +49,9 @@
             value="{{ form_data.username }}"
             aria-describedby="username-hint"
         >
-        <small id="username-hint" class="form-hint">Required for staff; citizen accounts receive a generated User ID.</small>
+        <small id="username-hint" class="form-hint">{{ t('username_required_hint') }}</small>
 
-        <label for="mobile_number">Mobile Number</label>
+        <label for="mobile_number">{{ t('mobile') }}</label>
         <input
             type="tel"
             id="mobile_number"
@@ -64,7 +65,7 @@
         >
         <small class="form-hint">Use an international format, for example +15551234567.</small>
 
-        <button type="submit">Create Account</button>
+        <button type="submit">{{ t('create_account') }}</button>
 
     </form>
 
@@ -78,7 +79,7 @@
     const roleField = document.getElementById("role");
     const usernameField = document.getElementById("username");
     const updateUsernameRequirement = () => {
-        usernameField.required = roleField.value === "staff";
+        usernameField.required = ["staff", "admin"].includes(roleField.value);
     };
     roleField.addEventListener("change", updateUsernameRequirement);
     updateUsernameRequirement();

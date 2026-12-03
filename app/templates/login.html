@@ -1,39 +1,38 @@
 
 {% extends "base.html" %}
 
-{% block title %}Staff Login - Digital Suggestion Box{% endblock %}
 
 {% block content %}
 
 <div class="form-container">
 
-    <h2>Account Login</h2>
+    <h2>{{ t('login_title') }}</h2>
 
     <form method="POST" action="{{ url_for('login') }}">
 
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-        <label for="identifier">Username, User ID, or Mobile Number</label>
+        <label for="identifier">{{ t('username_mobile') }}</label>
         <input
             type="text"
             id="identifier"
             name="identifier"
-            placeholder="Enter your username, User ID, or mobile number"
+            placeholder="{{ t('username_mobile') }}"
             required
             autocomplete="username"
         >
 
-        <label for="password">Password</label>
+        <label for="password">{{ t('password') }}</label>
         <input
             type="password"
             id="password"
             name="password"
-            placeholder="Enter your password"
+            placeholder="{{ t('password') }}"
             required
             autocomplete="current-password"
         >
 
-        <button type="submit">Login</button>
+        <button type="submit">{{ t('login') }}</button>
 
     </form>
 

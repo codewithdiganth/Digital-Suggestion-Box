@@ -4,26 +4,26 @@
 
 {% block content %}
 <div class="content-header">
-    <span class="eyebrow">Administrator</span>
-    <h1>Support Tickets</h1>
+    <span class="eyebrow">{{ t('administrator') }}</span>
+    <h1>{{ t('support_tickets') }}</h1>
     <p>Search, respond to, and resolve citizen support requests.</p>
 </div>
 <section class="filter-card">
     <form method="GET" action="{{ url_for('manage_support') }}" class="filter-grid">
         <div class="field">
-            <label for="q">Search tickets</label>
+            <label for="q">{{ t('search') }}</label>
             <input id="q" name="q" value="{{ search }}" placeholder="Ticket ID, name, subject or contact">
         </div>
         <div class="field">
-            <label for="status">Status</label>
+            <label for="status">{{ t('status') }}</label>
             <select id="status" name="status">
                 <option value="">All statuses</option>
-                {% for item in ["Open", "In Progress", "Resolved"] %}
-                    <option {% if status == item %}selected{% endif %}>{{ item }}</option>
+                {% for item in statuses %}
+                    <option value="{{ item }}" {% if status == item %}selected{% endif %}>{{ translate_status(item) }}</option>
                 {% endfor %}
             </select>
         </div>
-        <button type="submit" class="btn btn-primary">Search</button>
+        <button type="submit" class="btn btn-primary">{{ t('search') }}</button>
     </form>
 </section>
 <section class="table-card">
@@ -46,16 +46,16 @@
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <select name="status" aria-label="Ticket status">
                                 {% for item in ["Open", "In Progress", "Resolved"] %}
-                                    <option {% if ticket.status == item %}selected{% endif %}>{{ item }}</option>
+                                    <option value="{{ item }}" {% if ticket.status == item %}selected{% endif %}>{{ translate_status(item) }}</option>
                                 {% endfor %}
                             </select>
-                            <textarea name="response" rows="2" maxlength="5000" placeholder="Administrator response">{{ ticket.response or "" }}</textarea>
+                            <textarea name="response" rows="2" maxlength="5000" placeholder="{{ t('support_response') }}">{{ ticket.response or "" }}</textarea>
                             <button type="submit" class="btn">Save</button>
                         </form>
                     </td>
                 </tr>
             {% else %}
-                <tr><td colspan="6">No support tickets found.</td></tr>
+                <tr><td colspan="6">{{ t('no_tickets') }}</td></tr>
             {% endfor %}
             </tbody>
         </table>

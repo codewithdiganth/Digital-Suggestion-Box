@@ -5,9 +5,9 @@
 
 {% block content %}
 <div class="content-header">
-    <span class="eyebrow">New suggestion</span>
-    <h1>Share what matters to you</h1>
-    <p>Your tracking ID will let you follow updates privately.</p>
+    <span class="eyebrow">{{ t('new_suggestion') }}</span>
+    <h1>{{ t('submit_title') }}</h1>
+    <p>{{ t('submit_intro') }}</p>
 </div>
 <section class="form-layout">
     <div class="form-card">
@@ -15,21 +15,21 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-grid">
                 <div class="field">
-                    <label for="name">Your name</label>
-                    <input type="text" id="name" name="name" placeholder="Enter your name" maxlength="100" required>
+                    <label for="name">{{ t('your_name') }}</label>
+                    <input type="text" id="name" name="name" placeholder="{{ t('name_placeholder') }}" maxlength="100" required>
                 </div>
                 <div class="field">
-                    <label for="ward">Ward or area <span>Optional</span></label>
+                    <label for="ward">{{ t('ward') }} <span>{{ t('optional') }}</span></label>
                     <input type="text" id="ward" name="ward" placeholder="e.g. Ward 1" maxlength="100">
                 </div>
             </div>
             <div class="ai-draft-panel">
                 <div>
-                    <span class="eyebrow">AI writing assistant</span>
-                    <p>Describe the problem in simple words. You will review every AI suggestion before submitting.</p>
+                    <span class="eyebrow">{{ t('ai_writing_assistant') }}</span>
+                    <p>{{ t('ai_draft_intro') }}</p>
                 </div>
                 <div class="ai-draft-task">
-                    <label for="ai-draft-action">What should the assistant do?</label>
+                    <label for="ai-draft-action">{{ t('what_should_assistant') }}</label>
                     <select id="ai-draft-action">
                         <option value="improve">Improve my suggestion</option>
                         <option value="grammar">Correct grammar</option>
@@ -57,57 +57,57 @@
                 <div class="ai-draft-notice" id="ai-draft-notice" hidden></div>
                 <div class="ai-draft-review" id="ai-draft-review" hidden>
                     <div>
-                        <span class="eyebrow">AI draft preview</span>
+                        <span class="eyebrow">{{ t('ai_preview') }}</span>
                         <p id="ai-draft-summary"></p>
                         <p id="ai-draft-missing"></p>
                     </div>
-                    <label for="ai-draft-title">Suggested title</label>
+                    <label for="ai-draft-title">{{ t('suggested_title') }}</label>
                     <input type="text" id="ai-draft-title" maxlength="150" readonly>
-                    <label for="ai-draft-category">Suggested category</label>
+                    <label for="ai-draft-category">{{ t('suggested_category') }}</label>
                     <input type="text" id="ai-draft-category" maxlength="100" readonly>
-                    <label for="ai-draft-description">Suggested description</label>
+                    <label for="ai-draft-description">{{ t('suggested_description') }}</label>
                     <textarea id="ai-draft-description" rows="6" maxlength="5000" readonly></textarea>
                     <div class="ai-draft-actions">
-                        <button type="button" class="btn ai-draft-discard" id="ai-draft-discard">Keep original</button>
-                        <button type="button" class="btn ai-draft-apply" id="ai-draft-apply">Apply AI draft</button>
+                        <button type="button" class="btn ai-draft-discard" id="ai-draft-discard">{{ t('keep_original') }}</button>
+                        <button type="button" class="btn ai-draft-apply" id="ai-draft-apply">{{ t('apply_ai_draft') }}</button>
                     </div>
                 </div>
             </div>
             <div class="field">
-                <label for="title">Suggestion title</label>
+                <label for="title">{{ t('suggestion_title') }}</label>
                 <input type="text" id="title" name="title" placeholder="A clear title for your suggestion" maxlength="150" required>
             </div>
             <div class="field">
-                <label for="category">Suggestion category</label>
+                <label for="category">{{ t('suggestion_category') }}</label>
                 <select id="category" name="category" required>
-                    <option value="">Select a category</option>
-                    <option value="Roads and Infrastructure">Roads and Infrastructure</option>
-                    <option value="Water Supply">Water Supply</option>
-                    <option value="Drainage">Drainage</option>
-                    <option value="Electricity and Streetlights">Electricity and Streetlights</option>
-                    <option value="Garbage Collection">Garbage Collection</option>
-                    <option value="Sanitation">Sanitation</option>
-                    <option value="Public Safety">Public Safety</option>
-                    <option value="Other">Other</option>
+                    <option value="">{{ t('select_category') }}</option>
+                    <option value="Roads and Infrastructure">{{ translate_category('Roads and Infrastructure') }}</option>
+                    <option value="Water Supply">{{ translate_category('Water Supply') }}</option>
+                    <option value="Drainage">{{ translate_category('Drainage') }}</option>
+                    <option value="Electricity and Streetlights">{{ translate_category('Electricity and Streetlights') }}</option>
+                    <option value="Garbage Collection">{{ translate_category('Garbage Collection') }}</option>
+                    <option value="Sanitation">{{ translate_category('Sanitation') }}</option>
+                    <option value="Public Safety">{{ translate_category('Public Safety') }}</option>
+                    <option value="Other">{{ translate_category('Other') }}</option>
                 </select>
             </div>
             <div class="field">
-                <label for="description">Tell us more</label>
-                <textarea id="description" name="description" placeholder="Describe the issue or idea clearly..." rows="7" maxlength="5000" required></textarea>
+                <label for="description">{{ t('tell_more') }}</label>
+                <textarea id="description" name="description" placeholder="{{ t('description_placeholder') }}" rows="7" maxlength="5000" required></textarea>
             </div>
             <div class="field">
-                <label for="photo">Add a photo <span>Optional</span></label>
+                <label for="photo">{{ t('add_photo') }} <span>{{ t('optional') }}</span></label>
                 <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp">
             </div>
-            <button type="submit" class="btn btn-primary btn-full">Submit suggestion <span>→</span></button>
+            <button type="submit" class="btn btn-primary btn-full">{{ t('submit_suggestion') }} <span>→</span></button>
         </form>
     </div>
     <aside class="info-card">
-        <span class="eyebrow">What happens next</span>
+        <span class="eyebrow">{{ t('what_next') }}</span>
         <ol>
-            <li><span>1</span><div><strong>Submitted</strong><p>We securely record your suggestion.</p></div></li>
-            <li><span>2</span><div><strong>Reviewed</strong><p>A local team assesses the request.</p></div></li>
-            <li><span>3</span><div><strong>Updated</strong><p>Track progress with your tracking ID.</p></div></li>
+            <li><span>1</span><div><strong>{{ t('submitted') }}</strong><p>We securely record your suggestion.</p></div></li>
+            <li><span>2</span><div><strong>{{ t('reviewed') }}</strong><p>A local team assesses the request.</p></div></li>
+            <li><span>3</span><div><strong>{{ t('updated') }}</strong><p>Track progress with your tracking ID.</p></div></li>
         </ol>
     </aside>
 </section>

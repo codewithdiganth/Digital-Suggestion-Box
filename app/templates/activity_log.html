@@ -6,18 +6,18 @@
 
 <section class="form-container">
 
-    <h2>{% if staff_view %}Suggestion Activity{% else %}Activity Log{% endif %}</h2>
-    <p>{% if staff_view %}Recent suggestion status updates handled by staff and administrators.{% else %}Recent account and suggestion management activity.{% endif %}</p>
+    <h2>{% if staff_view %}{{ t('activity') }}{% else %}{{ t('activity_log') }}{% endif %}</h2>
+    <p>{% if staff_view %}Recent suggestion status updates handled by staff and administrators.{% else %}{{ t('admin_activity_intro') }}{% endif %}</p>
 
     {% if activity_entries %}
         <div style="overflow-x: auto;">
             <table>
                 <thead>
                     <tr>
-                        <th>Date and Time</th>
-                        <th>User</th>
-                        <th>Action</th>
-                        <th>Details</th>
+                        <th>{{ t('time') }}</th>
+                        <th>{{ t('user') }}</th>
+                        <th>{{ t('action') }}</th>
+                        <th>{{ t('details') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -33,7 +33,7 @@
             </table>
         </div>
     {% else %}
-        <p>No activity has been recorded yet.</p>
+        <p>{{ t('no_activity') }}</p>
     {% endif %}
 
 </section>

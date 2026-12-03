@@ -7,14 +7,14 @@
 
 <section class="form-container">
 
-    <h1>Manage Users</h1>
+    <h1>{{ t('manage_users_title') }}</h1>
 
     <p>Search, create, and manage registered accounts.</p>
 
-    <p><a class="btn btn-primary" href="{{ url_for('create_user') }}">Create Account</a></p>
+    <p><a class="btn btn-primary" href="{{ url_for('create_user') }}">{{ t('create_account') }}</a></p>
 
     <form method="GET" action="{{ url_for('manage_users') }}" role="search">
-        <label for="user-search">Search by name, username, mobile, or User ID</label>
+        <label for="user-search">{{ t('search') }}</label>
         <input
             type="search"
             id="user-search"
@@ -23,8 +23,8 @@
             maxlength="100"
             placeholder="Search users"
         >
-        <button type="submit">Search</button>
-        {% if search %}<a href="{{ url_for('manage_users') }}">Clear</a>{% endif %}
+        <button type="submit">{{ t('search') }}</button>
+        {% if search %}<a href="{{ url_for('manage_users') }}">{{ t('clear') }}</a>{% endif %}
     </form>
 
     {% if users %}
@@ -35,12 +35,12 @@
             <tr>
                 <th>User ID</th>
                 <th>Username</th>
-                <th>Name</th>
-                <th>Mobile</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Actions</th>
+                <th>{{ t('full_name') }}</th>
+                <th>{{ t('mobile') }}</th>
+                <th>{{ t('role') }}</th>
+                <th>{{ t('status') }}</th>
+                <th>{{ t('created') }}</th>
+                <th>{{ t('actions') }}</th>
             </tr>
         </thead>
 
@@ -55,16 +55,16 @@
 
                 <td>
                     {% if user.is_active %}
-                        Active
+                        {{ t('active') }}
                     {% else %}
-                        Inactive
+                        {{ t('inactive') }}
                     {% endif %}
                 </td>
 
                 <td>{{ user.created_at.strftime("%d-%m-%Y") if user.created_at else "Unknown" }}</td>
 
                 <td>
-                    <a href="{{ url_for('edit_user', user_id=user.id) }}">Edit</a>
+                    <a href="{{ url_for('edit_user', user_id=user.id) }}">{{ t('edit') }}</a>
                     {% if user.id != current_user.id %}
 
                     <form method="POST"
@@ -76,9 +76,9 @@
 
                         <button type="submit">
                             {% if user.is_active %}
-                                Deactivate
+                                {{ t('deactivate') }}
                             {% else %}
-                                Reactivate
+                                {{ t('reactivate') }}
                             {% endif %}
                         </button>
                     </form>
@@ -90,11 +90,11 @@
                                name="csrf_token"
                                value="{{ csrf_token() }}">
 
-                        <button type="submit">Reset Password</button>
+                        <button type="submit">{{ t('reset_password') }}</button>
                     </form>
 
                     {% else %}
-                        <span>Current Account</span>
+                        <span>{{ t('current_account') }}</span>
                     {% endif %}
                 </td>
             </tr>

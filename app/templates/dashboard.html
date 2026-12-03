@@ -5,20 +5,20 @@
 {% block content %}
 <div class="dashboard-header">
     <div>
-        <span class="eyebrow">Operations overview</span>
-        <h1>Suggestion Dashboard</h1>
+        <span class="eyebrow">{{ t('operations_overview') }}</span>
+        <h1>{{ t('staff_dashboard') }}</h1>
     </div>
     <div>
-        <a class="btn btn-primary" href="{{ url_for('manage_suggestions') }}">View suggestions <span>→</span></a>
+        <a class="btn btn-primary" href="{{ url_for('manage_suggestions') }}">{{ t('view_suggestions') }} <span>→</span></a>
     </div>
 </div>
 
 {% if current_user.role == "admin" %}
 <section class="form-container">
-    <span class="eyebrow">Account administration</span>
-    <h2>Create Account</h2>
-    <p>Create a citizen or staff account with a secure temporary password.</p>
-    <a class="btn btn-primary" href="{{ url_for('create_user') }}">Create Account</a>
+    <span class="eyebrow">{{ t('account_administration') }}</span>
+    <h2>{{ t('create_account') }}</h2>
+    <p>{{ t('create_citizen_staff_account') }}</p>
+    <a class="btn btn-primary" href="{{ url_for('create_user') }}">{{ t('create_account') }}</a>
 </section>
 {% endif %}
 
@@ -32,7 +32,7 @@
     {% for status, count in status_counts.items() %}
     <article class="stat-card">
         <span class="stat-icon">●</span>
-        <p>{{ status }}</p>
+        <p>{{ translate_status(status) }}</p>
         <strong>{{ count }}</strong>
     </article>
     {% endfor %}
@@ -41,6 +41,43 @@
         <p>High-priority AI</p>
         <strong>{{ high_priority_count }}</strong>
     </article>
+</section>
+
+<section class="form-container table-panel">
+    <div class="panel-heading">
+        <div>
+            <span class="eyebrow">{{ t('suggestion_management') }}</span>
+            <h2>{{ t('recent_suggestions') }}</h2>
+        </div>
+    </div>
+    {% if recent_suggestions %}
+    <div class="table-scroll">
+        <table class="modern-table">
+            <thead>
+                <tr>
+                    <th>{{ t('tracking_id') }}</th>
+                    <th>{{ t('suggestion_title') }}</th>
+                    <th>{{ t('category') }}</th>
+                    <th>{{ t('status') }}</th>
+                    <th>{{ t('action') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for suggestion in recent_suggestions %}
+                <tr>
+                    <td>{{ suggestion.tracking_id }}</td>
+                    <td>{{ suggestion.title or translate_category(suggestion.category) }}</td>
+                    <td>{{ translate_category(suggestion.category) }}</td>
+                    <td>{{ translate_status(suggestion.status) }}</td>
+                    <td><a class="table-action" href="{{ url_for('suggestion_detail', suggestion_id=suggestion.id) }}">{{ t('view') }}</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty-state">{{ t('no_suggestions') }}</p>
+    {% endif %}
 </section>
 
 <section class="form-container analytics-card ai-recommendation-card weekly-report-card">
@@ -109,7 +146,7 @@
             {% for status, count in status_counts.items() %}
                 {% set percentage = (count * 100 // total_suggestions) if total_suggestions else 0 %}
                 <div class="status-bar-row">
-                    <div><span>{{ status }}</span><strong>{{ count }}</strong></div>
+                    <div><span>{{ translate_status(status) }}</span><strong>{{ count }}</strong></div>
                     <div class="progress-track"><span style="width: {{ percentage }}%"></span></div>
                 </div>
             {% endfor %}
@@ -128,7 +165,7 @@
                 {% for category, count in category_counts %}
                     {% set bar_width = (count * 100 // category_max) if category_max else 0 %}
                     <div class="chart-bar-row">
-                        <div><span>{{ category }}</span><strong>{{ count }}</strong></div>
+                        <div><span>{{ translate_category(category) }}</span><strong>{{ count }}</strong></div>
                         <div class="chart-bar-track"><span style="width: {{ bar_width }}%"></span></div>
                     </div>
                 {% endfor %}

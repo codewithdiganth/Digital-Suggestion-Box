@@ -1,6 +1,6 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ language }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -26,29 +26,34 @@
                 <span></span><span></span><span></span>
             </button>
             <nav class="main-nav" aria-label="Main navigation">
-                <a href="{{ url_for('home') }}" class="{% if request.endpoint == 'home' %}active{% endif %}">Home</a>
+                <a href="{{ url_for('home') }}" class="{% if request.endpoint == 'home' %}active{% endif %}">{{ t('home') }}</a>
                 {% if not current_user.is_authenticated or current_user.role not in ["admin", "staff"] %}
-                    <a href="{{ url_for('submit') }}" class="{% if request.endpoint == 'submit' %}active{% endif %}">Submit</a>
+                    <a href="{{ url_for('submit') }}" class="{% if request.endpoint == 'submit' %}active{% endif %}">{{ t('submit') }}</a>
                 {% endif %}
-                <a href="{{ url_for('track_suggestion') }}" class="{% if request.endpoint == 'track_suggestion' %}active{% endif %}">Track</a>
-                <a href="{{ url_for('contact_support') }}" class="{% if request.endpoint in ['contact_support', 'manage_support'] %}active{% endif %}">Support</a>
+                <a href="{{ url_for('track_suggestion') }}" class="{% if request.endpoint == 'track_suggestion' %}active{% endif %}">{{ t('track') }}</a>
+                <a href="{{ url_for('contact_support') }}" class="{% if request.endpoint in ['contact_support', 'manage_support'] %}active{% endif %}">{{ t('support') }}</a>
                 {% if current_user.is_authenticated %}
                     {% if current_user.role in ["admin", "staff"] %}
-                        <a href="{{ url_for('dashboard') }}">Dashboard</a>
-                        <a href="{{ url_for('manage_suggestions') }}">Suggestions</a>
+                        <a href="{{ url_for('dashboard') }}">{{ t('dashboard') }}</a>
+                        <a href="{{ url_for('manage_suggestions') }}">{{ t('suggestions') }}</a>
                         {% if current_user.role == "admin" %}
-                            <a href="{{ url_for('activity_log') }}">Activity</a>
+                            <a href="{{ url_for('activity_log') }}">{{ t('activity') }}</a>
                         {% else %}
                             <a href="{{ url_for('staff_activity_log') }}">Activity</a>
                         {% endif %}
                     {% endif %}
                     {% if current_user.role == "admin" %}
-                        <a href="{{ url_for('manage_users') }}">Users</a>
+                        <a href="{{ url_for('manage_users') }}">{{ t('users') }}</a>
                     {% endif %}
-                    <a class="nav-action" href="{{ url_for('logout') }}">Logout</a>
+                    <a class="nav-action" href="{{ url_for('logout') }}">{{ t('logout') }}</a>
                 {% else %}
-                    <a class="nav-action" href="{{ url_for('login') }}">Sign In</a>
+                    <a class="nav-action" href="{{ url_for('login') }}">{{ t('sign_in') }}</a>
                 {% endif %}
+                <span class="language-switcher" aria-label="{{ t('language') }}">
+                    <a href="{{ url_for('set_language', language='en') }}" class="{% if language == 'en' %}active{% endif %}">English</a>
+                    <span>|</span>
+                    <a href="{{ url_for('set_language', language='kn') }}" class="{% if language == 'kn' %}active{% endif %}">ಕನ್ನಡ</a>
+                </span>
             </nav>
         </div>
     </header>
@@ -64,7 +69,7 @@
     </main>
     <footer class="site-footer">
         <div class="footer-shell">
-            <div><strong>CivicVoice</strong><p>A transparent channel for community ideas.</p></div>
+            <div><strong>CivicVoice</strong><p>{{ t('footer') }}</p></div>
             <p>Digital Suggestion Box for Local Governance</p>
         </div>
     </footer>
