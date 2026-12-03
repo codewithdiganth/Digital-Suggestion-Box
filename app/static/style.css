@@ -507,6 +507,45 @@ a { color: inherit; }
 .footer-shell strong { color: var(--lime); }
 .footer-shell p { color: #aebbb3; font-size: 12px; }
 
+html[lang="kn"] body {
+    font-family: "Noto Sans Kannada", "DM Sans", Arial, sans-serif;
+}
+html[lang="kn"] h1,
+html[lang="kn"] h2,
+html[lang="kn"] h3,
+html[lang="kn"] strong,
+html[lang="kn"] .brand {
+    font-family: "Noto Sans Kannada", "DM Sans", sans-serif;
+    letter-spacing: normal;
+}
+html[lang="kn"] .hero h1 {
+    font-size: clamp(34px, 4.4vw, 60px);
+    line-height: 1.3;
+}
+html[lang="kn"] .eyebrow { letter-spacing: .5px; }
+html[lang="kn"] .btn,
+html[lang="kn"] .field input,
+html[lang="kn"] .field select,
+html[lang="kn"] .field textarea,
+html[lang="kn"] .ai-chat-form input,
+html[lang="kn"] .ai-chat-form button {
+    font-family: "Noto Sans Kannada", "DM Sans", sans-serif;
+}
+html[lang="kn"] .main-nav { gap: 16px; flex-wrap: wrap; }
+html[lang="kn"] .site-header,
+html[lang="kn"] .nav-shell {
+    height: auto;
+    min-height: 82px;
+}
+html[lang="kn"] .field label,
+html[lang="kn"] .hero-copy > p,
+html[lang="kn"] .purpose-strip p,
+html[lang="kn"] .tracking-details strong,
+html[lang="kn"] .ai-message,
+html[lang="kn"] .footer-shell p {
+    overflow-wrap: anywhere;
+}
+
 @media (max-width: 900px) {
     .hero { grid-template-columns: 1fr; }
     .hero-copy { padding: 55px 38px; }
