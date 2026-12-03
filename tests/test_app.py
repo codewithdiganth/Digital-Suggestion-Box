@@ -665,10 +665,11 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertIn("tracking id", payload["reply"].lower())
 
     def test_citizen_chat_ui_has_kannada_selector_and_font(self):
+        self.client.get("/set-language/kn")
         response = self.client.get("/")
         html = response.get_data(as_text=True)
         self.assertIn('id="ai-chat-language"', html)
-        self.assertIn('<option value="kn">ಕನ್ನಡ</option>', html)
+        self.assertIn('<option value="kn" selected>ಕನ್ನಡ</option>', html)
         self.assertIn('id="ai-chat-loading-text"', html)
         self.assertIn('Noto+Sans+Kannada', html)
         self.assertIn("ಕಳುಹಿಸಿ", html)
@@ -1044,6 +1045,7 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertIn("missing_details", payload)
 
     def test_kannada_writing_actions_and_ui_are_available(self):
+        self.client.get("/set-language/kn")
         ui = self.client.get("/submit")
         html = ui.get_data(as_text=True)
         self.assertIn('value="translate_kn"', html)

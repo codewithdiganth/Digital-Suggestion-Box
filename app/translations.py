@@ -365,7 +365,7 @@ TEXT = {
         "main_navigation": "ಮುಖ್ಯ ನ್ಯಾವಿಗೇಶನ್",
         "footer_program": "ಸ್ಥಳೀಯ ಆಡಳಿತಕ್ಕಾಗಿ ಡಿಜಿಟಲ್ ಸಲಹೆ ಪೆಟ್ಟಿಗೆ",
         "home_quote": "“ಸಣ್ಣ ಆಲೋಚನೆಗಳಿಗೂ ಕಿವಿಗೊಟ್ಟಾಗ ಸಮುದಾಯ ಇನ್ನಷ್ಟು ಬಲವಾಗುತ್ತದೆ.”",
-        "assistant_language": "ಸಹಾಯಕದ ಭಾಷೆ",
+        "assistant_language": "ಸಹಾಯಕ ಭಾಷೆ",
         "auto_language": "ಸ್ವಯಂ",
         "english": "ಇಂಗ್ಲಿಷ್",
         "kannada": "ಕನ್ನಡ",
