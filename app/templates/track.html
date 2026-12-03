@@ -32,103 +32,13 @@
             </div>
             <div class="tracking-details">
                 <div><span>Tracking ID</span><strong class="tracking-code">{{ suggestion.tracking_id }}</strong></div>
-                <div><span>Submitted</span><strong>{{ suggestion.created_at.strftime("%d %b %Y") }}</strong></div>
-                <div><span>Area</span><strong>{{ suggestion.ward or "Not provided" }}</strong></div>
+                <div><span>Category</span><strong>{{ suggestion.category }}</strong></div>
+                <div><span>Status</span><strong>{{ suggestion.status }}</strong></div>
+                <div><span>Created date</span><strong>{{ suggestion.created_at.strftime("%d %b %Y") }}</strong></div>
+                <div><span>Officer remark</span><strong>{{ suggestion.officer_remark or "No officer remark provided." }}</strong></div>
+                <div><span>Last updated</span><strong>{{ last_updated_at.strftime("%d %b %Y") }}</strong></div>
             </div>
-            <div class="timeline">
-                <div class="timeline-step complete"><span>✓</span><div><strong>Received</strong><small>Suggestion submitted</small></div></div>
-                <div class="timeline-step {% if suggestion.status in ['In Progress','Solved'] %}complete{% endif %}"><span>{% if suggestion.status in ['In Progress','Solved'] %}✓{% else %}2{% endif %}</span><div><strong>In review</strong><small>Being assessed by the team</small></div></div>
-                <div class="timeline-step {% if suggestion.status == 'Solved' %}complete{% endif %}"><span>{% if suggestion.status == 'Solved' %}✓{% else %}3{% endif %}</span><div><strong>Solved</strong><small>Resolution confirmed</small></div></div>
-            </div>
-            {% if status_history %}
-            <div class="status-history">
-                <span>Update history</span>
-                <ol>
-                    {% for update in status_history %}
-                    <li>
-                        <strong>{{ update.status }}</strong>
-                        <time>{{ update.created_at.strftime("%d %b %Y, %H:%M") }}</time>
-                        {% if update.remark %}<p>{{ update.remark }}</p>{% endif %}
-                    </li>
-                    {% endfor %}
-                </ol>
-            </div>
-            {% endif %}
-            <div class="officer-update">
-                <span>Latest update</span>
-                <p>{{ suggestion.officer_remark or "No update has been added yet." }}</p>
-            </div>
-            <div class="tracking-ai-card" id="tracking-ai-card">
-                <div>
-                    <span class="eyebrow">AI tracking assistant</span>
-                    <button type="button" class="btn ai-tracking-button" id="ai-tracking-button">
-                        Explain this update <span>✦</span>
-                    </button>
-                </div>
-                <p class="ai-tracking-loading" id="ai-tracking-loading" hidden>Preparing an explanation…</p>
-                <div class="ai-tracking-result" id="ai-tracking-result" aria-live="polite" hidden>
-                    <p id="ai-tracking-explanation"></p>
-                    <p id="ai-tracking-remark"></p>
-                    <small id="ai-tracking-provider"></small>
-                </div>
-            </div>
-            {% if suggestion.photo_filename %}
-            <div class="suggestion-photo">
-                <span>Attached photo</span>
-                <a href="{{ url_for('uploaded_photo', filename=suggestion.photo_filename) }}" target="_blank" rel="noopener">
-                    <img src="{{ url_for('uploaded_photo', filename=suggestion.photo_filename) }}" alt="Photo attached to suggestion">
-                </a>
-            </div>
-            {% endif %}
         </div>
     {% endif %}
 </section>
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-    const button = document.getElementById('ai-tracking-button');
-    if (!button) return;
-
-    const loading = document.getElementById('ai-tracking-loading');
-    const result = document.getElementById('ai-tracking-result');
-    const explanation = document.getElementById('ai-tracking-explanation');
-    const remark = document.getElementById('ai-tracking-remark');
-    const provider = document.getElementById('ai-tracking-provider');
-    const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
-
-    button.addEventListener('click', async () => {
-        button.disabled = true;
-        loading.hidden = false;
-        result.hidden = true;
-        try {
-            const response = await fetch(
-                '{{ url_for("ai_tracking_explanation", tracking_id=suggestion.tracking_id) }}',
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': csrfToken
-                    }
-                }
-            );
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'Unable to explain this update.');
-            explanation.textContent = data.explanation;
-            remark.textContent = data.remark_explanation;
-            provider.textContent = (
-                'Generated by ' + data.provider
-                + '. This is an explanation, not an official government decision.'
-            );
-            result.hidden = false;
-        } catch (error) {
-            explanation.textContent = error.message;
-            remark.textContent = '';
-            provider.textContent = '';
-            result.hidden = false;
-        } finally {
-            button.disabled = false;
-            loading.hidden = true;
-        }
-    });
-});
-</script>
 {% endblock %}

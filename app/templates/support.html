@@ -23,6 +23,10 @@
                 </div>
             </div>
             <div class="field">
+                <label for="email">Email <span>Optional</span></label>
+                <input type="email" id="email" name="email" maxlength="254" autocomplete="email">
+            </div>
+            <div class="field">
                 <label for="subject">Subject</label>
                 <input type="text" id="subject" name="subject" maxlength="150" required>
             </div>
@@ -30,13 +34,13 @@
                 <label for="category">Support category</label>
                 <select id="category" name="category" required>
                     <option value="">Select a category</option>
-                    <option>Login problems</option>
-                    <option>Staff account problems</option>
-                    <option>AI assistant problems</option>
-                    <option>Suggestion submission problems</option>
-                    <option>Tracking problems</option>
-                    <option>Technical problems</option>
-                    <option>Other issues</option>
+                    <option value="Login">Login</option>
+                    <option value="Account">Account</option>
+                    <option value="AI Assistant">AI Assistant</option>
+                    <option value="Suggestion Submission">Suggestion Submission</option>
+                    <option value="Tracking">Tracking</option>
+                    <option value="Technical">Technical</option>
+                    <option value="Other">Other</option>
                 </select>
             </div>
             <div class="field">

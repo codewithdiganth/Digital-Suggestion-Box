@@ -3,6 +3,7 @@ import re
 import unittest
 import io
 import json
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 os.environ["DATABASE_URL"] = "sqlite://"
@@ -22,6 +23,7 @@ from app.ai_service import (
     generate_suggestion_draft,
     generate_staff_summary,
 )
+from flask import abort
 from werkzeug.security import check_password_hash, generate_password_hash
 
 
@@ -32,6 +34,11 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         cls.app.config.update(
             TESTING=True,
             WTF_CSRF_ENABLED=False,
+        )
+        cls.app.add_url_rule(
+            "/__test__/500",
+            endpoint="test_internal_server_error",
+            view_func=lambda: abort(500),
         )
 
     def setUp(self):
@@ -93,7 +100,7 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
                 "name": "Test Citizen",
                 "contact": "citizen@example.test",
                 "subject": "Cannot track my suggestion",
-                "category": "Tracking problems",
+                "category": "Tracking",
                 "message": "The tracking page does not show my recent update.",
             },
         )
@@ -103,6 +110,7 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             ticket = SupportTicket.query.one()
             self.assertTrue(ticket.ticket_id.startswith("SUP-"))
             self.assertEqual(ticket.status, "Open")
+            self.assertIsNone(ticket.email)
             ticket_id = ticket.id
 
         self.assertEqual(
@@ -136,6 +144,52 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
                 ticket.response,
                 "Please use the 8-digit tracking ID.",
             )
+
+    def test_support_email_and_categories(self):
+        page = self.client.get("/support")
+        for category in (
+            "Login",
+            "Account",
+            "AI Assistant",
+            "Suggestion Submission",
+            "Tracking",
+            "Technical",
+            "Other",
+        ):
+            option = f'<option value="{category}">{category}</option>'
+            self.assertIn(option.encode(), page.data)
+
+        submitted = self.client.post(
+            "/support",
+            data={
+                "name": "Test Citizen",
+                "contact": "citizen-contact",
+                "email": "citizen@example.test",
+                "subject": "Assistant question",
+                "category": "AI Assistant",
+                "message": "I need help using the assistant.",
+            },
+        )
+        self.assertEqual(submitted.status_code, 302)
+
+        with self.app.app_context():
+            ticket = SupportTicket.query.one()
+            self.assertEqual(ticket.email, "citizen@example.test")
+            self.assertEqual(ticket.category, "AI Assistant")
+
+        invalid_category = self.client.post(
+            "/support",
+            data={
+                "name": "Test Citizen",
+                "contact": "citizen-contact",
+                "subject": "Invalid category",
+                "category": "Tracking problems",
+                "message": "This category is no longer accepted.",
+            },
+        )
+        self.assertEqual(invalid_category.status_code, 302)
+        with self.app.app_context():
+            self.assertEqual(SupportTicket.query.count(), 1)
 
     def test_public_pages_submission_and_tracking(self):
         self.assertEqual(self.client.get("/").status_code, 200)
@@ -181,12 +235,91 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertIn(self.tracking_id.encode(), tracked.data)
         self.assertIn(b"Roads", tracked.data)
         self.assertIn(b"Received", tracked.data)
+        with self.app.app_context():
+            suggestion = db.session.get(Suggestion, self.suggestion_id)
+            suggestion.officer_remark = "Inspection scheduled."
+            last_updated = suggestion.created_at + timedelta(days=1)
+            db.session.add(ActivityLog(
+                action="Suggestion Updated",
+                details=(
+                    f"Tracking ID: {self.tracking_id}; "
+                    "Status changed from Received to In Progress"
+                ),
+                created_at=last_updated,
+            ))
+            db.session.commit()
+
+        tracked = self.client.get(
+            "/track",
+            query_string={"tracking_id": self.tracking_id},
+        )
+        for private_value in (
+            b"Test Citizen",
+            b"Repair the community road.",
+            b"Ward 1",
+            b"Attached photo",
+        ):
+            self.assertNotIn(private_value, tracked.data)
+        self.assertIn(b"Inspection scheduled.", tracked.data)
+        self.assertIn(last_updated.strftime("%d %b %Y").encode(), tracked.data)
+
+        api_response = self.client.get(
+            f"/api/suggestions/{self.tracking_id}"
+        )
+        self.assertEqual(api_response.status_code, 200)
+        api_suggestion = api_response.get_json()["suggestion"]
+        self.assertEqual(
+            set(api_suggestion),
+            {
+                "tracking_id",
+                "category",
+                "status",
+                "created_at",
+                "officer_remark",
+                "last_updated_at",
+            },
+        )
+        self.assertEqual(api_suggestion["officer_remark"], "Inspection scheduled.")
+        self.assertEqual(api_suggestion["last_updated_at"], last_updated.isoformat())
+        for private_value in (
+            b"Test Citizen",
+            b"Repair the community road.",
+            b"Ward 1",
+        ):
+            self.assertNotIn(private_value, api_response.data)
 
         malformed = self.client.get(
             "/track",
             query_string={"tracking_id": "not-a-tracking-id"},
         )
         self.assertIn(b"Enter a valid tracking ID.", malformed.data)
+
+    def test_custom_403_404_and_500_pages(self):
+        missing = self.client.get("/missing-test-page")
+        self.assertEqual(missing.status_code, 404)
+        self.assertIn(b"Page not found", missing.data)
+        self.assertNotIn(b"Your voice can shape", missing.data)
+
+        with self.app.app_context():
+            citizen = User(
+                username="test-citizen",
+                password_hash=generate_password_hash("test-citizen-password"),
+                role="citizen",
+                is_active=True,
+                must_change_password=False,
+            )
+            db.session.add(citizen)
+            db.session.commit()
+            citizen_id = citizen.id
+        self.sign_in_as(citizen_id)
+
+        forbidden = self.client.get("/dashboard")
+        self.assertEqual(forbidden.status_code, 403)
+        self.assertIn(b"Access denied", forbidden.data)
+
+        server_error = self.client.get("/__test__/500")
+        self.assertEqual(server_error.status_code, 500)
+        self.assertIn(b"Something went wrong", server_error.data)
 
     def test_ai_chat_fallback_and_validation(self):
         non_object = self.client.post("/api/ai/chat", json=["message"])
