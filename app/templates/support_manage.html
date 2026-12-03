@@ -34,7 +34,10 @@
             {% for ticket in tickets %}
                 <tr>
                     <td><strong>{{ ticket.ticket_id }}</strong><br><small>{{ ticket.created_at.strftime("%d %b %Y") }}</small></td>
-                    <td>{{ ticket.name }}<br><small>{{ ticket.contact }}</small></td>
+                    <td>
+                        {{ ticket.name }}<br><small>{{ ticket.contact }}</small>
+                        {% if ticket.email %}<br><small>{{ ticket.email }}</small>{% endif %}
+                    </td>
                     <td>{{ ticket.subject }}</td>
                     <td>{{ ticket.category }}</td>
                     <td>{{ ticket.status }}</td>

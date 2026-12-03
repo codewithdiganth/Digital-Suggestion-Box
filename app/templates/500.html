@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block title %}Service unavailable{% endblock %}
+
+{% block content %}
+<section class="content-header">
+    <span class="eyebrow">500</span>
+    <h1>Something went wrong</h1>
+    <p>We could not complete your request. Please try again later.</p>
+    <a class="btn btn-primary" href="{{ url_for('home') }}">Return home</a>
+</section>
+{% endblock %}

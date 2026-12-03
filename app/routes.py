@@ -44,6 +44,15 @@ from app.models import (
 
 
 ALLOWED_PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
+SUPPORT_CATEGORIES = (
+    "Login",
+    "Account",
+    "AI Assistant",
+    "Suggestion Submission",
+    "Tracking",
+    "Technical",
+    "Other",
+)
 CHAT_HISTORY_LIMIT = 8
 CHAT_HISTORY_TEXT_LIMIT = 300
 login_attempts = {}
@@ -148,9 +157,17 @@ def staff_required(view_function):
 
 def register_routes(app):
 
+    @app.errorhandler(403)
+    def forbidden(error):
+        if request.accept_mimetypes.best == "application/json":
+            return jsonify({
+                "error": "You do not have permission to access this resource."
+            }), 403
+        return render_template("403.html"), 403
+
     @app.errorhandler(404)
     def page_not_found(error):
-        return render_template("index.html"), 404
+        return render_template("404.html"), 404
 
     @app.errorhandler(413)
     def upload_too_large(error):
@@ -164,7 +181,7 @@ def register_routes(app):
         db.session.rollback()
         if request.accept_mimetypes.best == "application/json":
             return jsonify({"error": "An unexpected error occurred."}), 500
-        return make_response("An unexpected error occurred.", 500)
+        return render_template("500.html"), 500
 
     def suggestion_payload(suggestion):
         return {
@@ -186,6 +203,38 @@ def register_routes(app):
             ),
             "created_at": (
                 suggestion.created_at.isoformat() if suggestion.created_at else None
+            ),
+        }
+
+    def suggestion_last_updated_at(suggestion):
+        latest_activity = ActivityLog.query.filter(
+            ActivityLog.action == "Suggestion Updated",
+            ActivityLog.details.startswith(
+                f"Tracking ID: {suggestion.tracking_id};"
+            ),
+        ).order_by(
+            ActivityLog.created_at.desc(),
+            ActivityLog.id.desc(),
+        ).first()
+        return (
+            latest_activity.created_at
+            if latest_activity and latest_activity.created_at
+            else suggestion.created_at
+        )
+
+    def public_tracking_payload(suggestion):
+        last_updated_at = suggestion_last_updated_at(suggestion)
+        return {
+            "tracking_id": suggestion.tracking_id,
+            "category": suggestion.category,
+            "status": suggestion.status,
+            "created_at": (
+                suggestion.created_at.isoformat()
+                if suggestion.created_at else None
+            ),
+            "officer_remark": suggestion.officer_remark,
+            "last_updated_at": (
+                last_updated_at.isoformat() if last_updated_at else None
             ),
         }
 
@@ -350,7 +399,7 @@ def register_routes(app):
         suggestion = Suggestion.query.filter_by(tracking_id=normalized_id).first()
         if suggestion is None:
             return jsonify({"error": "Suggestion not found"}), 404
-        return jsonify({"suggestion": suggestion_payload(suggestion)})
+        return jsonify({"suggestion": public_tracking_payload(suggestion)})
 
     @app.route("/api/suggestions/<int:suggestion_id>", methods=["PATCH"])
     @staff_required
@@ -443,11 +492,9 @@ def register_routes(app):
             "track.html",
             tracking_id=tracking_id,
             suggestion=suggestion,
-            status_history=(
-                StatusHistory.query.filter_by(
-                    suggestion_id=suggestion.id
-                ).order_by(StatusHistory.created_at.asc()).all()
-                if suggestion else []
+            last_updated_at=(
+                suggestion_last_updated_at(suggestion)
+                if suggestion else None
             ),
             error=error
         )
@@ -487,6 +534,7 @@ def register_routes(app):
         if request.method == "POST":
             name = request.form.get("name", "").strip()
             contact = request.form.get("contact", "").strip()
+            email = request.form.get("email", "").strip()
             subject = request.form.get("subject", "").strip()
             category = request.form.get("category", "").strip()
             message = request.form.get("message", "").strip()
@@ -500,9 +548,19 @@ def register_routes(app):
             ):
                 flash("Please complete all required support fields.", "error")
                 return redirect(url_for("contact_support"))
+            if category not in SUPPORT_CATEGORIES:
+                flash("Choose a valid support category.", "error")
+                return redirect(url_for("contact_support"))
+            if email and (
+                len(email) > 254
+                or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
+            ):
+                flash("Enter a valid email address.", "error")
+                return redirect(url_for("contact_support"))
             if (
                 len(name) > 100
                 or len(contact) > 200
+                or len(email) > 254
                 or len(subject) > 150
                 or len(category) > 100
                 or len(message) > 5000
@@ -519,6 +577,7 @@ def register_routes(app):
                 ticket_id=ticket_id,
                 name=name,
                 contact=contact,
+                email=email or None,
                 subject=subject,
                 category=category,
                 message=message,
