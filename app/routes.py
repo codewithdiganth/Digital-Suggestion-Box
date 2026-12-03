@@ -41,6 +41,7 @@ from app.models import (
     StatusHistory,
     SupportTicket,
 )
+from app.translations import t, translate_category
 
 
 ALLOWED_PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
@@ -53,6 +54,18 @@ SUPPORT_CATEGORIES = (
     "Technical",
     "Other",
 )
+SUPPORT_STATUSES = ("Open", "In Progress", "Resolved", "Closed")
+SUGGESTION_LIST_LIMIT = 100
+SUGGESTION_CATEGORIES = {
+    "Roads and Infrastructure",
+    "Water Supply",
+    "Drainage",
+    "Electricity and Streetlights",
+    "Garbage Collection",
+    "Sanitation",
+    "Public Safety",
+    "Other",
+}
 CHAT_HISTORY_LIMIT = 8
 CHAT_HISTORY_TEXT_LIMIT = 300
 login_attempts = {}
@@ -157,6 +170,12 @@ def staff_required(view_function):
 
 def register_routes(app):
 
+    @app.route("/set-language/<language>")
+    def set_language(language):
+        if language in ("en", "kn"):
+            session["language"] = language
+        return redirect(request.referrer or url_for("home"))
+
     @app.errorhandler(403)
     def forbidden(error):
         if request.accept_mimetypes.best == "application/json":
@@ -227,7 +246,10 @@ def register_routes(app):
         return {
             "tracking_id": suggestion.tracking_id,
             "category": suggestion.category,
-            "status": suggestion.status,
+            "status": (
+                "Received" if suggestion.status == "Pending"
+                else suggestion.status
+            ),
             "created_at": (
                 suggestion.created_at.isoformat()
                 if suggestion.created_at else None
@@ -249,7 +271,13 @@ def register_routes(app):
 
     @app.route("/")
     def home():
-        return render_template("index.html")
+        return render_template(
+            "index.html",
+            tracking_confirmation=session.pop(
+                "suggestion_tracking_confirmation",
+                None,
+            ),
+        )
 
     # ---------------- SUBMIT SUGGESTION ----------------
 
@@ -269,7 +297,10 @@ def register_routes(app):
             description = request.form.get("description", "").strip()
 
             if not name or not title or not category or not description:
-                flash("Please fill in all fields.", "error")
+                flash(t("fill_all"), "error")
+                return redirect(url_for("submit"))
+            if category not in SUGGESTION_CATEGORIES:
+                flash(t("invalid_suggestion_category"), "error")
                 return redirect(url_for("submit"))
             if (
                 len(name) > 100
@@ -277,10 +308,10 @@ def register_routes(app):
                 or len(category) > 100
                 or len(ward) > 100
             ):
-                flash("One or more submitted fields are too long.", "error")
+                flash(t("fields_too_long"), "error")
                 return redirect(url_for("submit"))
             if len(description) > 5000:
-                flash("Please keep the description under 5000 characters.", "error")
+                flash(t("description_too_long"), "error")
                 return redirect(url_for("submit"))
 
             try:
@@ -306,10 +337,8 @@ def register_routes(app):
             db.session.add(suggestion)
             db.session.commit()
 
-            flash(
-                f"Suggestion submitted successfully! Tracking ID: {suggestion.tracking_id}",
-                "success"
-            )
+            session["suggestion_tracking_confirmation"] = suggestion.tracking_id
+            flash(t("suggestion_success"), "success")
 
             return redirect(url_for("home"))
 
@@ -318,7 +347,6 @@ def register_routes(app):
     # ---------------- JSON API ----------------
 
     @app.route("/api/suggestions", methods=["POST"])
-    @csrf.exempt
     def api_create_suggestion():
         if (
             current_user.is_authenticated
@@ -480,18 +508,22 @@ def register_routes(app):
         if tracking_id:
             tracking_id = normalize_tracking_id(tracking_id)
             if tracking_id is None:
-                error = "Enter a valid tracking ID."
+                error = t("valid_tracking")
             else:
                 suggestion = Suggestion.query.filter_by(
                     tracking_id=tracking_id
                 ).first()
                 if suggestion is None:
-                    error = "No suggestion was found with that tracking ID."
+                    error = t("tracking_not_found")
 
         return render_template(
             "track.html",
             tracking_id=tracking_id,
             suggestion=suggestion,
+            public_status=(
+                "Received" if suggestion and suggestion.status == "Pending"
+                else suggestion.status if suggestion else None
+            ),
             last_updated_at=(
                 suggestion_last_updated_at(suggestion)
                 if suggestion else None
@@ -546,16 +578,16 @@ def register_routes(app):
                 or not category
                 or not message
             ):
-                flash("Please complete all required support fields.", "error")
+                flash(t("support_required"), "error")
                 return redirect(url_for("contact_support"))
             if category not in SUPPORT_CATEGORIES:
-                flash("Choose a valid support category.", "error")
+                flash(t("invalid_support_category"), "error")
                 return redirect(url_for("contact_support"))
             if email and (
                 len(email) > 254
                 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
             ):
-                flash("Enter a valid email address.", "error")
+                flash(t("invalid_email"), "error")
                 return redirect(url_for("contact_support"))
             if (
                 len(name) > 100
@@ -565,7 +597,7 @@ def register_routes(app):
                 or len(category) > 100
                 or len(message) > 5000
             ):
-                flash("One or more support fields are too long.", "error")
+                flash(t("support_fields_too_long"), "error")
                 return redirect(url_for("contact_support"))
 
             while True:
@@ -592,12 +624,39 @@ def register_routes(app):
             db.session.commit()
 
             flash(
-                f"Support request submitted. Your ticket ID is {ticket.ticket_id}.",
+                f"{t('support_success')} {t('support_ticket_id')}: {ticket.ticket_id}.",
                 "success",
             )
             return redirect(url_for("contact_support"))
 
         return render_template("support.html")
+
+    @app.route("/support/track")
+    def track_support_ticket():
+        ticket_id = request.args.get("ticket_id", "").strip().upper()
+        ticket_status = None
+        ticket_error = None
+
+        if ticket_id:
+            ticket = None
+            if re.fullmatch(r"SUP-[A-F0-9]{8}", ticket_id):
+                ticket = SupportTicket.query.filter_by(
+                    ticket_id=ticket_id
+                ).first()
+            if ticket is None:
+                ticket_error = t("ticket_not_found")
+            else:
+                ticket_status = {
+                    "ticket_id": ticket.ticket_id,
+                    "status": ticket.status,
+                    "response": ticket.response,
+                }
+
+        return render_template(
+            "support.html",
+            ticket_status=ticket_status,
+            ticket_error=ticket_error,
+        )
 
     @app.route("/admin/support")
     @admin_required
@@ -624,6 +683,7 @@ def register_routes(app):
             tickets=tickets,
             search=search,
             status=status,
+            statuses=SUPPORT_STATUSES,
         )
 
     @app.route("/admin/support/<int:ticket_db_id>/update", methods=["POST"])
@@ -635,22 +695,36 @@ def register_routes(app):
 
         new_status = request.form.get("status", "").strip()
         response = request.form.get("response", "").strip()
-        allowed_statuses = ["Open", "In Progress", "Resolved"]
-        if new_status not in allowed_statuses:
+        if new_status not in SUPPORT_STATUSES:
             flash("Choose a valid support ticket status.", "error")
+            return redirect(url_for("manage_support"))
+        if len(response) > 5000:
+            flash("Keep the support response under 5000 characters.", "error")
             return redirect(url_for("manage_support"))
 
         old_status = ticket.status
+        response_changed = response != (ticket.response or "")
         ticket.status = new_status
         ticket.response = response or None
-        ticket.resolved_at = datetime.now() if new_status == "Resolved" else None
+        ticket.resolved_at = (
+            datetime.now()
+            if new_status in {"Resolved", "Closed"}
+            else None
+        )
+        log_details = [
+            f"Ticket {ticket.ticket_id}: "
+            f"status changed from {old_status} to {new_status}"
+        ]
+        if response_changed:
+            log_details.append(
+                "Administrator reply updated"
+                if response
+                else "Administrator reply cleared"
+            )
         db.session.add(ActivityLog(
             user_id=current_user.id,
             action="Support Ticket Updated",
-            details=(
-                f"Ticket {ticket.ticket_id}: "
-                f"Status changed from {old_status} to {new_status}"
-            ),
+            details="; ".join(log_details),
         ))
         db.session.commit()
         flash("Support ticket updated successfully.", "success")
@@ -949,7 +1023,7 @@ def register_routes(app):
                 ]
                 if len(timestamps) >= 5:
                     login_attempts[login_key] = timestamps
-                    flash("Too many login attempts. Please try again later.", "error")
+                    flash(t("login_attempts"), "error")
                     return redirect(url_for("login"))
                 timestamps.append(now)
                 login_attempts[login_key] = timestamps
@@ -977,7 +1051,7 @@ def register_routes(app):
                 and user.locked_until
                 and user.locked_until > datetime.now()
             ):
-                flash("Invalid User ID or password.", "error")
+                flash(t("invalid_credentials"), "error")
                 return redirect(url_for("login"))
 
             if user and user.is_active and check_password_hash(
@@ -985,12 +1059,20 @@ def register_routes(app):
             ):
                 user.failed_login_attempts = 0
                 user.locked_until = None
+                db.session.add(ActivityLog(
+                    user_id=user.id,
+                    action="User Login",
+                    details=(
+                        f"Successful login for "
+                        f"{user.public_user_id or user.username}"
+                    ),
+                ))
                 db.session.commit()
 
                 login_user(user)
                 session.permanent = True
 
-                flash("Login successful.", "success")
+                flash(t("login_success"), "success")
                 if user.role in ["admin", "staff"]:
                     return redirect(url_for("dashboard"))
                 return redirect(url_for("home"))
@@ -1006,7 +1088,7 @@ def register_routes(app):
 
                 db.session.commit()
 
-            flash("Invalid User ID or password.", "error")
+            flash(t("invalid_credentials"), "error")
 
         return render_template("login.html")
 
@@ -1016,7 +1098,7 @@ def register_routes(app):
     @login_required
     def logout():
         logout_user()
-        flash("You have been logged out.", "success")
+        flash(t("logout_success"), "success")
         return redirect(url_for("login"))
 
     # ---------------- CHANGE PASSWORD ----------------
@@ -1032,25 +1114,33 @@ def register_routes(app):
             if not check_password_hash(
                 current_user.password_hash, current_password
             ):
-                flash("Current password is incorrect.", "error")
+                flash(t("current_password_wrong"), "error")
 
             elif len(new_password) < 8:
                 flash(
-                    "New password must contain at least 8 characters.",
+                    t("password_too_short"),
                     "error"
                 )
 
             elif new_password != confirm_password:
-                flash("New passwords do not match.", "error")
+                flash(t("passwords_mismatch"), "error")
 
             else:
                 current_user.password_hash = generate_password_hash(
                     new_password
                 )
                 current_user.must_change_password = False
+                db.session.add(ActivityLog(
+                    user_id=current_user.id,
+                    action="Password Changed",
+                    details=(
+                        f"Password changed for "
+                        f"{current_user.public_user_id or current_user.username}"
+                    ),
+                ))
                 db.session.commit()
 
-                flash("Password changed successfully.", "success")
+                flash(t("password_changed"), "success")
                 if current_user.role in ["admin", "staff"]:
                     return redirect(url_for("dashboard"))
                 return redirect(url_for("home"))
@@ -1121,13 +1211,18 @@ def register_routes(app):
         high_priority_count = Suggestion.query.filter(
             Suggestion.ai_priority.in_(["High", "Urgent"])
         ).count()
-        recent_activity = (
+        recent_activity_query = (
             db.session.query(ActivityLog, User.username)
             .outerjoin(User, ActivityLog.user_id == User.id)
-            .order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
-            .limit(8)
-            .all()
         )
+        if current_user.role == "staff":
+            recent_activity_query = recent_activity_query.filter(
+                ActivityLog.user_id == current_user.id
+            )
+        recent_activity = recent_activity_query.order_by(
+            ActivityLog.created_at.desc(),
+            ActivityLog.id.desc(),
+        ).limit(8).all()
         all_suggestions = Suggestion.query.all()
         week_start = datetime.now() - timedelta(days=7)
         weekly_suggestions = Suggestion.query.filter(
@@ -1163,6 +1258,10 @@ def register_routes(app):
             category_counts=dict(category_counts),
         )
         similar_suggestions = find_similar_suggestions(all_suggestions)
+        recent_suggestions = Suggestion.query.order_by(
+            Suggestion.created_at.desc(),
+            Suggestion.id.desc(),
+        ).limit(8).all()
 
         return render_template(
             "dashboard.html",
@@ -1178,6 +1277,7 @@ def register_routes(app):
             },
             high_priority_count=high_priority_count,
             recent_activity=recent_activity,
+            recent_suggestions=recent_suggestions,
             staff_summary=staff_summary,
             similar_suggestions=similar_suggestions,
             weekly_report=weekly_report,
@@ -1218,9 +1318,11 @@ def register_routes(app):
         if priority:
             query = query.filter(Suggestion.ai_priority == priority)
 
+        total_count = query.count()
         suggestions = query.order_by(
-            Suggestion.created_at.desc()
-        ).all()
+            Suggestion.created_at.desc(),
+            Suggestion.id.desc(),
+        ).limit(SUGGESTION_LIST_LIMIT).all()
 
         categories = [
             item[0]
@@ -1243,6 +1345,7 @@ def register_routes(app):
         return render_template(
             "suggestions.html",
             suggestions=suggestions,
+            total_count=total_count,
             search=search,
             selected_status=status,
             selected_category=category,
@@ -1266,6 +1369,56 @@ def register_routes(app):
             "suggestion.html",
             suggestion=suggestion
         )
+
+    @app.route(
+        "/api/ai/staff/suggestions/<int:suggestion_id>/category",
+        methods=["POST"],
+    )
+    @staff_required
+    def ai_staff_category_recommendation(suggestion_id):
+        suggestion = db.session.get(Suggestion, suggestion_id)
+        if suggestion is None:
+            return jsonify({"error": "Suggestion not found."}), 404
+
+        client_key = session.get("_ai_staff_category_client")
+        if not client_key:
+            client_key = uuid.uuid4().hex
+            session["_ai_staff_category_client"] = client_key
+        remote_addr = request.remote_addr or "unknown"
+        if not check_ai_rate_limit(
+            f"staff-category:{remote_addr}:{client_key}",
+            limit=10,
+        ):
+            return jsonify({
+                "error": "Too many category recommendations. Please try again later."
+            }), 429
+
+        result = generate_suggestion_draft(
+            suggestion.description,
+            action="category",
+            title=suggestion.title or "",
+            category=suggestion.category,
+            language=session.get("language", "en"),
+        )
+        if result.get("error"):
+            return jsonify({"error": result["error"]}), 502
+
+        recommended_category = result.get("category")
+        if recommended_category not in SUGGESTION_CATEGORIES:
+            return jsonify({
+                "error": "The category recommendation was unavailable."
+            }), 502
+
+        return jsonify({
+            "category": recommended_category,
+            "display_category": translate_category(
+                recommended_category,
+                session.get("language", "en"),
+            ),
+            "fallback": result.get("fallback", False),
+            "provider": result.get("provider", "unknown"),
+            "recommendation_only": True,
+        })
 
     # ---------------- UPDATE SUGGESTION ----------------
 
@@ -1335,6 +1488,7 @@ def register_routes(app):
             db.session.query(ActivityLog, User.username)
             .outerjoin(User, ActivityLog.user_id == User.id)
             .filter(ActivityLog.action.in_(["Suggestion Updated"]))
+            .filter(ActivityLog.user_id == current_user.id)
             .order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
             .all()
         )
@@ -1419,7 +1573,7 @@ def register_routes(app):
                     form_data=form_data,
                 )
 
-            if role not in {"citizen", "staff"}:
+            if role not in {"citizen", "staff", "admin"}:
                 flash("Choose a valid user role.", "error")
                 return render_template(
                     "create_user.html",
@@ -1439,7 +1593,7 @@ def register_routes(app):
                     form_data=form_data,
                 )
 
-            if role == "staff" and not re.fullmatch(
+            if role in {"staff", "admin"} and not re.fullmatch(
                 r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", username
             ):
                 flash(
@@ -1453,7 +1607,7 @@ def register_routes(app):
                     form_data=form_data,
                 )
 
-            if role == "staff" and User.query.filter(
+            if role in {"staff", "admin"} and User.query.filter(
                 or_(
                     db.func.lower(User.username) == username.lower(),
                     db.func.lower(User.public_user_id) == username.lower(),

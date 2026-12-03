@@ -38,6 +38,18 @@ def create_app():
 
     csrf.init_app(app)
 
+    from app.translations import get_language, t, translate_category, translate_status
+
+    @app.context_processor
+    def inject_translations():
+        language = get_language()
+        return {
+            "language": language,
+            "t": t,
+            "translate_category": translate_category,
+            "translate_status": translate_status,
+        }
+
     @app.after_request
     def add_security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
