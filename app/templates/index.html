@@ -101,7 +101,6 @@ document.addEventListener('DOMContentLoaded', () => {
     <p>{{ t('home_quote') }}</p>
     {% if not current_user.is_authenticated or current_user.role not in ["admin", "staff"] %}
         <a href="{{ url_for('submit') }}" class="text-link">{{ t('add_voice') }} <span>→</span></a>
-    {% else %}
     {% endif %}
 </section>
 {% endblock %}

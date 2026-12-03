@@ -39,22 +39,11 @@ from app.models import (
     User,
     ActivityLog,
     StatusHistory,
-    SupportTicket,
 )
 from app.translations import t, translate_category
 
 
 ALLOWED_PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
-SUPPORT_CATEGORIES = (
-    "Login",
-    "Account",
-    "AI Assistant",
-    "Suggestion Submission",
-    "Tracking",
-    "Technical",
-    "Other",
-)
-SUPPORT_STATUSES = ("Open", "In Progress", "Resolved", "Closed")
 SUGGESTION_LIST_LIMIT = 100
 SUGGESTION_CATEGORIES = {
     "Roads and Infrastructure",
@@ -269,6 +258,11 @@ def register_routes(app):
 
     @app.route("/")
     def home():
+        if (
+            current_user.is_authenticated
+            and current_user.role in ["admin", "staff"]
+        ):
+            return redirect(url_for("dashboard"))
         return render_template(
             "index.html",
             tracking_confirmation=session.pop(
@@ -529,6 +523,12 @@ def register_routes(app):
 
     @app.route("/api/ai/tracking/<tracking_id>", methods=["POST"])
     def ai_tracking_explanation(tracking_id):
+        if (
+            current_user.is_authenticated
+            and current_user.role in ["admin", "staff"]
+        ):
+            return jsonify({"error": t("ai_citizen_only")}), 403
+
         normalized_id = normalize_tracking_id(tracking_id)
         if normalized_id is None:
             return jsonify({"error": t("api_tracking_invalid")}), 400
@@ -554,177 +554,6 @@ def register_routes(app):
             suggestion.officer_remark,
         )
         return jsonify(result)
-
-    # ---------------- CONTACT SUPPORT ----------------
-
-    @app.route("/support", methods=["GET", "POST"])
-    def contact_support():
-        if request.method == "POST":
-            name = request.form.get("name", "").strip()
-            contact = request.form.get("contact", "").strip()
-            email = request.form.get("email", "").strip()
-            subject = request.form.get("subject", "").strip()
-            category = request.form.get("category", "").strip()
-            message = request.form.get("message", "").strip()
-
-            if (
-                not name
-                or not contact
-                or not subject
-                or not category
-                or not message
-            ):
-                flash(t("support_required"), "error")
-                return redirect(url_for("contact_support"))
-            if category not in SUPPORT_CATEGORIES:
-                flash(t("invalid_support_category"), "error")
-                return redirect(url_for("contact_support"))
-            if email and (
-                len(email) > 254
-                or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
-            ):
-                flash(t("invalid_email"), "error")
-                return redirect(url_for("contact_support"))
-            if (
-                len(name) > 100
-                or len(contact) > 200
-                or len(email) > 254
-                or len(subject) > 150
-                or len(category) > 100
-                or len(message) > 5000
-            ):
-                flash(t("support_fields_too_long"), "error")
-                return redirect(url_for("contact_support"))
-
-            while True:
-                ticket_id = f"SUP-{secrets.token_hex(4).upper()}"
-                if SupportTicket.query.filter_by(ticket_id=ticket_id).first() is None:
-                    break
-
-            ticket = SupportTicket(
-                ticket_id=ticket_id,
-                name=name,
-                contact=contact,
-                email=email or None,
-                subject=subject,
-                category=category,
-                message=message,
-                status="Open",
-            )
-            db.session.add(ticket)
-            db.session.add(ActivityLog(
-                user_id=current_user.id if current_user.is_authenticated else None,
-                action="Support Ticket Created",
-                details=f"Ticket {ticket.ticket_id}: {subject}",
-            ))
-            db.session.commit()
-
-            flash(
-                f"{t('support_success')} {t('support_ticket_id')}: {ticket.ticket_id}.",
-                "success",
-            )
-            return redirect(url_for("contact_support"))
-
-        return render_template("support.html")
-
-    @app.route("/support/track")
-    def track_support_ticket():
-        ticket_id = request.args.get("ticket_id", "").strip().upper()
-        ticket_status = None
-        ticket_error = None
-
-        if ticket_id:
-            ticket = None
-            if re.fullmatch(r"SUP-[A-F0-9]{8}", ticket_id):
-                ticket = SupportTicket.query.filter_by(
-                    ticket_id=ticket_id
-                ).first()
-            if ticket is None:
-                ticket_error = t("ticket_not_found")
-            else:
-                ticket_status = {
-                    "ticket_id": ticket.ticket_id,
-                    "status": ticket.status,
-                    "response": ticket.response,
-                }
-
-        return render_template(
-            "support.html",
-            ticket_status=ticket_status,
-            ticket_error=ticket_error,
-        )
-
-    @app.route("/admin/support")
-    @admin_required
-    def manage_support():
-        search = request.args.get("q", "").strip()[:100]
-        status = request.args.get("status", "").strip()
-        query = SupportTicket.query
-        if search:
-            pattern = f"%{search}%"
-            query = query.filter(or_(
-                SupportTicket.ticket_id.ilike(pattern),
-                SupportTicket.name.ilike(pattern),
-                SupportTicket.subject.ilike(pattern),
-                SupportTicket.contact.ilike(pattern),
-            ))
-        if status:
-            query = query.filter(SupportTicket.status == status)
-
-        tickets = query.order_by(
-            SupportTicket.created_at.desc()
-        ).all()
-        return render_template(
-            "support_manage.html",
-            tickets=tickets,
-            search=search,
-            status=status,
-            statuses=SUPPORT_STATUSES,
-        )
-
-    @app.route("/admin/support/<int:ticket_db_id>/update", methods=["POST"])
-    @admin_required
-    def update_support(ticket_db_id):
-        ticket = db.session.get(SupportTicket, ticket_db_id)
-        if ticket is None:
-            abort(404)
-
-        new_status = request.form.get("status", "").strip()
-        response = request.form.get("response", "").strip()
-        if new_status not in SUPPORT_STATUSES:
-            flash("Choose a valid support ticket status.", "error")
-            return redirect(url_for("manage_support"))
-        if len(response) > 5000:
-            flash("Keep the support response under 5000 characters.", "error")
-            return redirect(url_for("manage_support"))
-
-        old_status = ticket.status
-        response_changed = response != (ticket.response or "")
-        ticket.status = new_status
-        ticket.response = response or None
-        ticket.resolved_at = (
-            datetime.now()
-            if new_status in {"Resolved", "Closed"}
-            else None
-        )
-        log_details = [
-            f"Ticket {ticket.ticket_id}: "
-            f"status changed from {old_status} to {new_status}"
-        ]
-        if response_changed:
-            log_details.append(
-                "Administrator reply updated"
-                if response
-                else "Administrator reply cleared"
-            )
-        db.session.add(ActivityLog(
-            user_id=current_user.id,
-            action="Support Ticket Updated",
-            details="; ".join(log_details),
-        ))
-        db.session.commit()
-        flash("Support ticket updated successfully.", "success")
-        return redirect(url_for("manage_support"))
 
     # ---------------- AI CHAT ASSISTANT ----------------
 
@@ -883,6 +712,12 @@ def register_routes(app):
 
     @app.route("/api/ai/chat/reset", methods=["POST"])
     def ai_chat_reset():
+        if (
+            current_user.is_authenticated
+            and current_user.role in ["admin", "staff"]
+        ):
+            return jsonify({"error": t("ai_citizen_only")}), 403
+
         session.pop("ai_chat_history", None)
         session.pop("_ai_chat_client", None)
         session.pop("ai_chat_language", None)

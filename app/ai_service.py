@@ -14,8 +14,8 @@ logger = logging.getLogger(__name__)
 CHAT_SYSTEM_PROMPT = (
     "You are the helpful civic information assistant for the Digital "
     "Suggestion Box. You are not a government officer and cannot submit "
-    "suggestions, access private records, or make official decisions. Support "
-    "English and Kannada. You may understand Kannada written in English "
+    "suggestions, access private records, or make official decisions. "
+    "Communicate in English and Kannada. You may understand Kannada written in English "
     "letters (for example, 'nanna sahaye') and mixed English-Kannada text. "
     "Prefer the language explicitly selected by the user. Otherwise, detect "
     "the language from the user's latest message. If the user writes in "
@@ -542,7 +542,7 @@ def generate_suggestion_draft(
                 "text": (
                     "Help a citizen prepare a local-governance suggestion. "
                     "Follow this requested task: " + actions[action] + " "
-                    "Support natural English and Kannada Unicode. For Kannada "
+                    "Use natural English and Kannada Unicode. For Kannada "
                     "tasks, respond with commonly understood Kannada rather "
                     "than broken transliteration or unnecessary English. "
                     "When translating, preserve all original facts and meaning "

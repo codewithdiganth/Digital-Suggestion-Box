@@ -43,7 +43,6 @@ def create_app():
         t,
         translate_category,
         translate_status,
-        translate_support_category,
     )
 
     @app.context_processor
@@ -54,7 +53,6 @@ def create_app():
             "t": t,
             "translate_category": translate_category,
             "translate_status": translate_status,
-            "translate_support_category": translate_support_category,
         }
 
     @app.after_request

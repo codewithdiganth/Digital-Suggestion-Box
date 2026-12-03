@@ -31,7 +31,6 @@
                     <a href="{{ url_for('submit') }}" class="{% if request.endpoint == 'submit' %}active{% endif %}">{{ t('submit') }}</a>
                 {% endif %}
                 <a href="{{ url_for('track_suggestion') }}" class="{% if request.endpoint == 'track_suggestion' %}active{% endif %}">{{ t('track') }}</a>
-                <a href="{{ url_for('contact_support') }}" class="{% if request.endpoint in ['contact_support', 'manage_support'] %}active{% endif %}">{{ t('support') }}</a>
                 {% if current_user.is_authenticated %}
                     {% if current_user.role in ["admin", "staff"] %}
                         <a href="{{ url_for('dashboard') }}">{{ t('dashboard') }}</a>

@@ -13,7 +13,6 @@ from app.models import (
     ActivityLog,
     StatusHistory,
     Suggestion,
-    SupportTicket,
     User,
 )
 from app.ai_service import (
@@ -89,210 +88,16 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             session["_user_id"] = str(user_id)
             session["_fresh"] = True
 
-    def test_contact_support_submission_and_admin_management(self):
-        page = self.client.get("/support")
-        self.assertEqual(page.status_code, 200)
-        self.assertIn(b"Contact Support", page.data)
-
-        submitted = self.client.post(
-            "/support",
-            data={
-                "name": "Test Citizen",
-                "contact": "citizen@example.test",
-                "subject": "Cannot track my suggestion",
-                "category": "Tracking",
-                "message": "The tracking page does not show my recent update.",
-            },
-        )
-        self.assertEqual(submitted.status_code, 302)
-
-        with self.app.app_context():
-            ticket = SupportTicket.query.one()
-            self.assertTrue(ticket.ticket_id.startswith("SUP-"))
-            self.assertEqual(ticket.status, "Open")
-            self.assertIsNone(ticket.email)
-            ticket_id = ticket.id
-
-        self.assertEqual(
-            self.client.get("/admin/support").status_code,
-            302,
-        )
-        self.sign_in_as(self.staff_id)
-        self.assertEqual(
-            self.client.get("/admin/support").status_code,
-            403,
-        )
-        self.sign_in_as(self.admin_id)
-        manage = self.client.get("/admin/support")
-        self.assertEqual(manage.status_code, 200)
-        self.assertIn(b"SUP-", manage.data)
-        self.assertIn(b"Closed", manage.data)
-
-        too_long_reply = self.client.post(
-            f"/admin/support/{ticket_id}/update",
-            data={
-                "status": "Resolved",
-                "response": "x" * 5001,
-            },
-        )
-        self.assertEqual(too_long_reply.status_code, 302)
-        with self.app.app_context():
-            ticket = db.session.get(SupportTicket, ticket_id)
-            self.assertEqual(ticket.status, "Open")
-            self.assertIsNone(ticket.response)
-
-        updated = self.client.post(
-            f"/admin/support/{ticket_id}/update",
-            data={
-                "status": "Resolved",
-                "response": "Please use the 8-digit tracking ID.",
-            },
-        )
-        self.assertEqual(updated.status_code, 302)
-
-        with self.app.app_context():
-            ticket = db.session.get(SupportTicket, ticket_id)
-            self.assertEqual(ticket.status, "Resolved")
-            self.assertIsNotNone(ticket.resolved_at)
-            self.assertEqual(
-                ticket.response,
-                "Please use the 8-digit tracking ID.",
-            )
-            ticket_code = ticket.ticket_id
-
-        citizen_lookup = self.client.get(
-            "/support/track",
-            query_string={"ticket_id": ticket_code},
-        )
-        self.assertIn(b"Please use the 8-digit tracking ID.", citizen_lookup.data)
-        self.assertNotIn(b"Test Citizen", citizen_lookup.data)
-        self.assertNotIn(b"citizen@example.test", citizen_lookup.data)
-        self.assertNotIn(b"Cannot track my suggestion", citizen_lookup.data)
-
-        closed = self.client.post(
-            f"/admin/support/{ticket_id}/update",
-            data={
-                "status": "Closed",
-                "response": "The support request is now closed.",
-            },
-        )
-        self.assertEqual(closed.status_code, 302)
-        closed_filter = self.client.get(
-            "/admin/support",
-            query_string={"status": "Closed"},
-        )
-        self.assertEqual(closed_filter.status_code, 200)
-        self.assertIn(b"The support request is now closed.", closed_filter.data)
-        citizen_lookup = self.client.get(
-            "/support/track",
-            query_string={"ticket_id": ticket_code},
-        )
-        self.assertIn(b"Closed", citizen_lookup.data)
-        self.assertIn(b"The support request is now closed.", citizen_lookup.data)
-
-        with self.app.app_context():
-            ticket = db.session.get(SupportTicket, ticket_id)
-            self.assertEqual(ticket.status, "Closed")
-            self.assertIsNotNone(ticket.resolved_at)
-            log = ActivityLog.query.filter_by(
-                action="Support Ticket Updated"
-            ).order_by(ActivityLog.id.desc()).first()
-            self.assertEqual(log.user_id, self.admin_id)
-            self.assertIn("Resolved to Closed", log.details)
-            self.assertIn("Administrator reply updated", log.details)
-
-    def test_citizen_can_check_support_ticket_without_private_details(self):
-        created = self.client.post(
-            "/support",
-            data={
-                "name": "PRIVATE_CITIZEN_NAME",
-                "contact": "PRIVATE_CONTACT",
-                "email": "",
-                "subject": "PRIVATE_SUBJECT",
-                "category": "Tracking",
-                "message": "PRIVATE_MESSAGE",
-            },
-            follow_redirects=True,
-        )
-        self.assertEqual(created.status_code, 200)
-        with self.app.app_context():
-            ticket = SupportTicket.query.one()
-            ticket_id = ticket.ticket_id
-
-        self.assertIn(ticket_id.encode(), created.data)
-        status_response = self.client.get(
-            "/support/track",
-            query_string={"ticket_id": ticket_id.lower()},
-        )
-        self.assertEqual(status_response.status_code, 200)
-        self.assertIn(ticket_id.encode(), status_response.data)
-        self.assertIn(b"Open", status_response.data)
-        for private_value in (
-            b"PRIVATE_CITIZEN_NAME",
-            b"PRIVATE_CONTACT",
-            b"PRIVATE_SUBJECT",
-            b"PRIVATE_MESSAGE",
+    def test_support_routes_are_removed(self):
+        for path, method in (
+            ("/support", "get"),
+            ("/support", "post"),
+            ("/support/track", "get"),
+            ("/admin/support", "get"),
+            ("/admin/support/1/update", "post"),
         ):
-            self.assertNotIn(private_value, status_response.data)
-
-        unknown = self.client.get(
-            "/support/track",
-            query_string={"ticket_id": "SUP-00000000"},
-        )
-        malformed = self.client.get(
-            "/support/track",
-            query_string={"ticket_id": "not-a-ticket"},
-        )
-        self.assertEqual(unknown.status_code, 200)
-        self.assertEqual(malformed.status_code, 200)
-        self.assertIn(b"We couldn&#39;t find that ticket", unknown.data)
-        self.assertIn(b"We couldn&#39;t find that ticket", malformed.data)
-
-    def test_support_email_and_categories(self):
-        page = self.client.get("/support")
-        for category in (
-            "Login",
-            "Account",
-            "AI Assistant",
-            "Suggestion Submission",
-            "Tracking",
-            "Technical",
-            "Other",
-        ):
-            option = f'<option value="{category}">{category}</option>'
-            self.assertIn(option.encode(), page.data)
-
-        submitted = self.client.post(
-            "/support",
-            data={
-                "name": "Test Citizen",
-                "contact": "citizen-contact",
-                "email": "citizen@example.test",
-                "subject": "Assistant question",
-                "category": "AI Assistant",
-                "message": "I need help using the assistant.",
-            },
-        )
-        self.assertEqual(submitted.status_code, 302)
-
-        with self.app.app_context():
-            ticket = SupportTicket.query.one()
-            self.assertEqual(ticket.email, "citizen@example.test")
-            self.assertEqual(ticket.category, "AI Assistant")
-
-        invalid_category = self.client.post(
-            "/support",
-            data={
-                "name": "Test Citizen",
-                "contact": "citizen-contact",
-                "subject": "Invalid category",
-                "category": "Tracking problems",
-                "message": "This category is no longer accepted.",
-            },
-        )
-        self.assertEqual(invalid_category.status_code, 302)
-        with self.app.app_context():
-            self.assertEqual(SupportTicket.query.count(), 1)
+            response = getattr(self.client, method)(path)
+            self.assertEqual(response.status_code, 404, path)
 
     def test_public_pages_submission_and_tracking(self):
         self.assertEqual(self.client.get("/").status_code, 200)
@@ -543,14 +348,12 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
                 "/": "Your voice can shape better places.",
                 "/submit": "Share what matters to you",
                 "/track": "Follow its progress",
-                "/support": "Contact Support",
                 "/login": "Account Login",
             },
             "kn": {
                 "/": "ನಿಮ್ಮ ಧ್ವನಿ ಉತ್ತಮ ನಗರವನ್ನು ರೂಪಿಸಬಲ್ಲದು.",
                 "/submit": "ನಿಮಗೆ ಮುಖ್ಯವಾದುದನ್ನು ಹಂಚಿಕೊಳ್ಳಿ",
                 "/track": "ಪ್ರಗತಿಯನ್ನು ಅನುಸರಿಸಿ",
-                "/support": "ಸಹಾಯವನ್ನು ಸಂಪರ್ಕಿಸಿ",
                 "/login": "ಖಾತೆ ಲಾಗಿನ್",
             },
         }
@@ -579,17 +382,8 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertIn("ಪುಟ ಸಿಗಲಿಲ್ಲ", not_found_html)
         self.assertIn("ಡಿಜಿಟಲ್ ಸಲಹೆ ಪೆಟ್ಟಿಗೆ", not_found_html)
 
-        support = self.client.get("/support")
-        for category_label in (
-            "ಲಾಗಿನ್",
-            "ಖಾತೆ",
-            "AI ಸಹಾಯಕ",
-            "ಸಲಹೆ ಸಲ್ಲಿಕೆ",
-            "ಸ್ಥಿತಿ ಪರಿಶೀಲನೆ",
-            "ತಾಂತ್ರಿಕ",
-            "ಇತರೆ",
-        ):
-            self.assertIn(category_label, support.get_data(as_text=True))
+        for path in ("/support", "/support/track", "/admin/support"):
+            self.assertEqual(self.client.get(path).status_code, 404, path)
 
         invalid_submission = self.client.post(
             "/submit",
@@ -597,13 +391,6 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertIn("ದಯವಿಟ್ಟು ಎಲ್ಲಾ ಅಗತ್ಯ ವಿವರಗಳನ್ನು ಭರ್ತಿ ಮಾಡಿ.", invalid_submission.get_data(as_text=True))
-        invalid_support = self.client.post(
-            "/support",
-            data={},
-            follow_redirects=True,
-        )
-        self.assertIn("ದಯವಿಟ್ಟು ಎಲ್ಲಾ ಅಗತ್ಯ ಸಹಾಯ ವಿವರಗಳನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ.", invalid_support.get_data(as_text=True))
-
         invalid_tracking_api = self.client.get("/api/suggestions/not-valid")
         self.assertEqual(invalid_tracking_api.status_code, 400)
         self.assertEqual(
@@ -1211,6 +998,19 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertEqual(self.client.get("/admin/activity").status_code, 403)
         self.assertEqual(self.client.get("/submit").status_code, 403)
 
+        citizen_ai_requests = (
+            ("/api/ai/chat", {"message": "How do I submit a suggestion?"}),
+            ("/api/ai/chat/reset", {}),
+            (f"/api/ai/tracking/{self.tracking_id}", {}),
+            (
+                "/api/ai/suggestion-draft",
+                {"description": "A road needs repair."},
+            ),
+        )
+        for path, payload in citizen_ai_requests:
+            response = self.client.post(path, json=payload)
+            self.assertEqual(response.status_code, 403, path)
+
         direct_submit = self.client.post(
             "/submit",
             data={
@@ -1223,8 +1023,14 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
         self.assertEqual(direct_submit.status_code, 403)
 
         homepage = self.client.get("/")
-        self.assertNotIn(b"Share a suggestion", homepage.data)
-        self.assertIn(b"Open dashboard", homepage.data)
+        self.assertEqual(homepage.status_code, 302)
+        self.assertEqual(homepage.headers["Location"], "/dashboard")
+        staff_dashboard = self.client.get("/dashboard")
+        staff_html = staff_dashboard.get_data(as_text=True)
+        self.assertEqual(staff_dashboard.status_code, 200)
+        self.assertNotIn('href="/submit"', staff_html)
+        self.assertNotIn('id="ai-chat-widget"', staff_html)
+        self.assertNotIn('href="/support"', staff_html)
 
         response = self.client.post(
             "/api/suggestions",
@@ -1238,8 +1044,34 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
 
         self.client.get("/logout")
         self.sign_in_as(self.admin_id)
+        self.assertEqual(
+            self.client.get("/").headers["Location"],
+            "/dashboard",
+        )
+        admin_dashboard = self.client.get("/dashboard")
+        admin_html = admin_dashboard.get_data(as_text=True)
+        self.assertNotIn('href="/submit"', admin_html)
+        self.assertNotIn('id="ai-chat-widget"', admin_html)
+        self.assertNotIn('href="/support"', admin_html)
+        admin_users = self.client.get("/admin/users").get_data(as_text=True)
+        self.assertNotIn('href="/submit"', admin_users)
+        self.assertNotIn('id="ai-chat-widget"', admin_users)
         self.assertEqual(self.client.get("/admin/users").status_code, 200)
         self.assertEqual(self.client.get("/admin/activity").status_code, 200)
+        for path, payload in citizen_ai_requests:
+            response = self.client.post(path, json=payload)
+            self.assertEqual(response.status_code, 403, path)
+        self.assertEqual(
+            self.client.post(
+                "/api/suggestions",
+                json={
+                    "name": "Admin",
+                    "category": "Roads",
+                    "description": "Unauthorized suggestion",
+                },
+            ).status_code,
+            403,
+        )
 
     def test_stage_two_backend_permission_matrix(self):
         staff_paths = (
@@ -1301,7 +1133,6 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             "/admin/suggestions",
             "/admin/activity",
             "/staff/activity",
-            "/admin/support",
             "/api/suggestions",
         )
         for path in protected_gets:
@@ -1335,7 +1166,7 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             403,
         )
 
-    def test_staff_and_citizen_cannot_mutate_admin_resources(self):
+    def test_staff_and_citizen_cannot_mutate_admin_user_resources(self):
         with self.app.app_context():
             citizen = User(
                 username="admin-boundary-citizen",
@@ -1344,19 +1175,9 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
                 is_active=True,
                 must_change_password=False,
             )
-            ticket = SupportTicket(
-                ticket_id="SUP-ABCDEF12",
-                name="Private Citizen",
-                contact="private-contact",
-                subject="Private support subject",
-                category="Tracking",
-                message="Private support message",
-                status="Open",
-            )
-            db.session.add_all([citizen, ticket])
+            db.session.add(citizen)
             db.session.commit()
             citizen_id = citizen.id
-            ticket_id = ticket.id
             staff_hash = db.session.get(User, self.staff_id).password_hash
 
         write_requests = (
@@ -1380,13 +1201,6 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             ),
             (f"/admin/users/{self.staff_id}/toggle", {}),
             (f"/admin/users/{self.staff_id}/reset-password", {}),
-            (
-                f"/admin/support/{ticket_id}/update",
-                {
-                    "status": "Closed",
-                    "response": "Unauthorized reply",
-                },
-            ),
         )
 
         for user_id in (citizen_id, self.staff_id):
@@ -1402,9 +1216,6 @@ class DigitalSuggestionBoxTests(unittest.TestCase):
             staff = db.session.get(User, self.staff_id)
             self.assertEqual(staff.password_hash, staff_hash)
             self.assertTrue(staff.is_active)
-            ticket = db.session.get(SupportTicket, ticket_id)
-            self.assertEqual(ticket.status, "Open")
-            self.assertIsNone(ticket.response)
             self.assertEqual(ActivityLog.query.count(), 0)
 
     def test_staff_and_admin_end_to_end_workflow(self):
