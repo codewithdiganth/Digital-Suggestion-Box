@@ -128,7 +128,7 @@ def save_suggestion_photo(upload):
     filename = secure_filename(upload.filename)
     extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if extension not in ALLOWED_PHOTO_EXTENSIONS:
-        raise ValueError("Please upload a JPG, PNG, or WebP image.")
+        raise ValueError(t("invalid_photo"))
 
     header = upload.stream.read(12)
     upload.stream.seek(0)
@@ -141,7 +141,7 @@ def save_suggestion_photo(upload):
         or (extension == "webp" and is_webp)
     )
     if not valid_type:
-        raise ValueError("The uploaded file is not a valid JPG, PNG, or WebP image.")
+        raise ValueError(t("invalid_photo_content"))
 
     stored_name = f"{secrets.token_hex(16)}.{extension}"
     upload.save(os.path.join(current_app.config["UPLOAD_FOLDER"], stored_name))
@@ -179,9 +179,7 @@ def register_routes(app):
     @app.errorhandler(403)
     def forbidden(error):
         if request.accept_mimetypes.best == "application/json":
-            return jsonify({
-                "error": "You do not have permission to access this resource."
-            }), 403
+            return jsonify({"error": t("permission_error")}), 403
         return render_template("403.html"), 403
 
     @app.errorhandler(404)
@@ -191,15 +189,15 @@ def register_routes(app):
     @app.errorhandler(413)
     def upload_too_large(error):
         if request.accept_mimetypes.best == "application/json":
-            return jsonify({"error": "The uploaded file is too large."}), 413
-        flash("The uploaded file is too large.", "error")
+            return jsonify({"error": t("upload_too_large")}), 413
+        flash(t("upload_too_large"), "error")
         return redirect(url_for("submit"))
 
     @app.errorhandler(500)
     def internal_server_error(error):
         db.session.rollback()
         if request.accept_mimetypes.best == "application/json":
-            return jsonify({"error": "An unexpected error occurred."}), 500
+            return jsonify({"error": t("unexpected_error")}), 500
         return render_template("500.html"), 500
 
     def suggestion_payload(suggestion):
@@ -364,13 +362,11 @@ def register_routes(app):
         description = str(data.get("description", "")).strip()
 
         if not name or not category or not description:
-            return jsonify({
-                "error": "name, category, and description are required"
-            }), 400
+            return jsonify({"error": t("api_suggestion_required")}), 400
         if len(title) > 150 or len(name) > 100 or len(category) > 100 or len(ward) > 100:
-            return jsonify({"error": "Submitted fields exceed the maximum length"}), 400
+            return jsonify({"error": t("fields_too_long")}), 400
         if len(description) > 5000:
-            return jsonify({"error": "Please keep the description under 5000 characters"}), 400
+            return jsonify({"error": t("description_too_long")}), 400
 
         try:
             photo_filename = save_suggestion_photo(request.files.get("photo"))
@@ -394,7 +390,7 @@ def register_routes(app):
         db.session.commit()
 
         return jsonify({
-            "message": "Suggestion submitted successfully",
+            "message": t("suggestion_success"),
             "suggestion": suggestion_payload(suggestion),
         }), 201
 
@@ -422,11 +418,11 @@ def register_routes(app):
     def api_track_suggestion(tracking_id):
         normalized_id = normalize_tracking_id(tracking_id)
         if normalized_id is None:
-            return jsonify({"error": "Enter a valid tracking ID"}), 400
+            return jsonify({"error": t("api_tracking_invalid")}), 400
 
         suggestion = Suggestion.query.filter_by(tracking_id=normalized_id).first()
         if suggestion is None:
-            return jsonify({"error": "Suggestion not found"}), 404
+            return jsonify({"error": t("api_tracking_not_found")}), 404
         return jsonify({"suggestion": public_tracking_payload(suggestion)})
 
     @app.route("/api/suggestions/<int:suggestion_id>", methods=["PATCH"])
@@ -470,11 +466,11 @@ def register_routes(app):
     def api_update_suggestion_by_tracking_id(tracking_id):
         normalized_id = normalize_tracking_id(tracking_id)
         if normalized_id is None:
-            return jsonify({"error": "Enter a valid tracking ID"}), 400
+            return jsonify({"error": t("api_tracking_invalid")}), 400
 
         suggestion = Suggestion.query.filter_by(tracking_id=normalized_id).first()
         if suggestion is None:
-            return jsonify({"error": "Suggestion not found"}), 404
+            return jsonify({"error": t("api_tracking_not_found")}), 404
 
         data = request.get_json(silent=True) or {}
         status = str(data.get("status", "")).strip()
@@ -535,11 +531,11 @@ def register_routes(app):
     def ai_tracking_explanation(tracking_id):
         normalized_id = normalize_tracking_id(tracking_id)
         if normalized_id is None:
-            return jsonify({"error": "Enter a valid tracking ID"}), 400
+            return jsonify({"error": t("api_tracking_invalid")}), 400
 
         suggestion = Suggestion.query.filter_by(tracking_id=normalized_id).first()
         if suggestion is None:
-            return jsonify({"error": "Suggestion not found"}), 404
+            return jsonify({"error": t("api_tracking_not_found")}), 404
 
         client_key = session.get("_ai_tracking_client")
         if not client_key:
@@ -550,7 +546,7 @@ def register_routes(app):
             limit=6,
         ):
             return jsonify({
-                "error": "Too many tracking explanations. Please try again later."
+                "error": t("api_tracking_rate_limit")
             }), 429
 
         result = explain_tracking_status(
@@ -738,24 +734,20 @@ def register_routes(app):
             current_user.is_authenticated
             and current_user.role in ["admin", "staff"]
         ):
-            return jsonify({
-                "error": "The civic chat assistant is available only to citizens."
-            }), 403
+            return jsonify({"error": t("ai_citizen_only")}), 403
 
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
-            return jsonify({"error": "Please send a valid message."}), 400
+            return jsonify({"error": t("api_invalid_message")}), 400
         raw_message = data.get("message")
         if not isinstance(raw_message, str):
-            return jsonify({"error": "Please enter a message."}), 400
+            return jsonify({"error": t("api_message_required")}), 400
         message = raw_message.strip()
 
         if not message:
-            return jsonify({"error": "Please enter a message."}), 400
+            return jsonify({"error": t("api_message_required")}), 400
         if len(message) > 1000:
-            return jsonify({
-                "error": "Please keep your message under 1000 characters."
-            }), 400
+            return jsonify({"error": t("api_message_too_long")}), 400
         raw_language = data.get("language", "auto")
         language_preference = (
             raw_language.strip().lower()
@@ -777,9 +769,7 @@ def register_routes(app):
             not check_ai_rate_limit(client_key)
             or not check_ai_rate_limit(f"ai-chat-ip:{remote_addr}", limit=60)
         ):
-            return jsonify({
-                "error": "Too many AI requests. Please wait a minute and try again."
-            }), 429
+            return jsonify({"error": t("api_ai_rate_limit")}), 429
 
         stored_history = session.get("ai_chat_history", [])
         history = []
@@ -904,23 +894,19 @@ def register_routes(app):
             current_user.is_authenticated
             and current_user.role in ["admin", "staff"]
         ):
-            return jsonify({
-                "error": "AI drafting is available only for public citizens."
-            }), 403
+            return jsonify({"error": t("ai_draft_citizen_only")}), 403
 
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
-            return jsonify({"error": "Please send a valid suggestion draft."}), 400
+            return jsonify({"error": t("api_draft_invalid")}), 400
         raw_description = data.get("description")
         if not isinstance(raw_description, str):
-            return jsonify({"error": "Please describe the civic issue first."}), 400
+            return jsonify({"error": t("api_draft_required")}), 400
         description = raw_description.strip()
         if not description:
-            return jsonify({"error": "Please describe the civic issue first."}), 400
+            return jsonify({"error": t("api_draft_required")}), 400
         if len(description) > 5000:
-            return jsonify({
-                "error": "Please keep the description under 5000 characters."
-            }), 400
+            return jsonify({"error": t("description_too_long")}), 400
         action = data.get("action", "improve")
         allowed_actions = {
             "improve",
@@ -934,7 +920,7 @@ def register_routes(app):
             "title",
         }
         if not isinstance(action, str) or action not in allowed_actions:
-            return jsonify({"error": "Choose a valid writing assistance task."}), 400
+            return jsonify({"error": t("api_draft_action_invalid")}), 400
         current_title = data.get("title", "")
         current_category = data.get("category", "")
         if (
@@ -943,7 +929,7 @@ def register_routes(app):
             or not isinstance(current_category, str)
             or len(current_category) > 100
         ):
-            return jsonify({"error": "The current title or category is invalid."}), 400
+            return jsonify({"error": t("api_draft_fields_invalid")}), 400
         raw_language = data.get("language", "auto")
         language = (
             raw_language.strip().lower()
@@ -968,9 +954,7 @@ def register_routes(app):
                 limit=30,
             )
         ):
-            return jsonify({
-                "error": "Too many AI draft requests. Please wait and try again."
-            }), 429
+            return jsonify({"error": t("api_draft_rate_limit")}), 429
 
         result = generate_suggestion_draft(
             description,
@@ -980,7 +964,7 @@ def register_routes(app):
             language,
         )
         if result.get("error"):
-            return jsonify({"error": result["error"]}), 502
+            return jsonify({"error": t("api_draft_error")}), 502
 
         priority = generate_priority_recommendation(description)
         result.update({

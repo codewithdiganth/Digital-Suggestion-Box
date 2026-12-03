@@ -38,7 +38,13 @@ def create_app():
 
     csrf.init_app(app)
 
-    from app.translations import get_language, t, translate_category, translate_status
+    from app.translations import (
+        get_language,
+        t,
+        translate_category,
+        translate_status,
+        translate_support_category,
+    )
 
     @app.context_processor
     def inject_translations():
@@ -48,6 +54,7 @@ def create_app():
             "t": t,
             "translate_category": translate_category,
             "translate_status": translate_status,
+            "translate_support_category": translate_support_category,
         }
 
     @app.after_request

@@ -1,7 +1,7 @@
 
 {% extends "base.html" %}
 
-{% block title %}Home - Digital Suggestion Box{% endblock %}
+{% block title %}{{ t('home') }} - {{ t('site_title') }}{% endblock %}
 
 {% block content %}
 {% if tracking_confirmation %}
@@ -98,7 +98,7 @@ document.addEventListener('DOMContentLoaded', () => {
 </section>
 
 <section class="purpose-strip">
-    <p>“Small ideas become stronger communities when they are heard.”</p>
+    <p>{{ t('home_quote') }}</p>
     {% if not current_user.is_authenticated or current_user.role not in ["admin", "staff"] %}
         <a href="{{ url_for('submit') }}" class="text-link">{{ t('add_voice') }} <span>→</span></a>
     {% else %}

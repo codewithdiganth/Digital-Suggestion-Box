@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 
-{% block title %}Track Suggestion{% endblock %}
+{% block title %}{{ t('track') }} - {{ t('site_title') }}{% endblock %}
 
 {% block content %}
 <div class="content-header">
-    <span class="eyebrow">Suggestion tracker</span>
+    <span class="eyebrow">{{ t('suggestion_tracker') }}</span>
     <h1>{{ t('tracking_title') }}</h1>
     <p>{{ t('tracking_intro') }}</p>
 </div>
@@ -34,9 +34,9 @@
                 <div><span>{{ t('tracking_id') }}</span><strong class="tracking-code">{{ suggestion.tracking_id }}</strong></div>
                 <div><span>{{ t('category') }}</span><strong>{{ translate_category(suggestion.category) }}</strong></div>
                 <div><span>{{ t('status') }}</span><strong>{{ translate_status(public_status) }}</strong></div>
-                <div><span>{{ t('created_date') }}</span><strong>{{ suggestion.created_at.strftime("%d %b %Y") }}</strong></div>
+                <div><span>{{ t('created_date') }}</span><strong>{{ suggestion.created_at.strftime("%d-%m-%Y") }}</strong></div>
                 <div><span>{{ t('officer_remark') }}</span><strong>{{ suggestion.officer_remark or t('no_remark') }}</strong></div>
-                <div><span>{{ t('last_updated') }}</span><strong>{{ last_updated_at.strftime("%d %b %Y") }}</strong></div>
+                <div><span>{{ t('last_updated') }}</span><strong>{{ last_updated_at.strftime("%d-%m-%Y") }}</strong></div>
             </div>
         </div>
     {% endif %}

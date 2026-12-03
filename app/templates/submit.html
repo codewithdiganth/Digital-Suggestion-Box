@@ -1,7 +1,7 @@
 
 {% extends "base.html" %}
 
-{% block title %}Submit Suggestion{% endblock %}
+{% block title %}{{ t('submit') }} - {{ t('site_title') }}{% endblock %}
 
 {% block content %}
 <div class="content-header">
@@ -20,7 +20,7 @@
                 </div>
                 <div class="field">
                     <label for="ward">{{ t('ward') }} <span>{{ t('optional') }}</span></label>
-                    <input type="text" id="ward" name="ward" placeholder="e.g. Ward 1" maxlength="100">
+                    <input type="text" id="ward" name="ward" placeholder="{{ t('ward_placeholder') }}" maxlength="100">
                 </div>
             </div>
             <div class="ai-draft-panel">
@@ -31,29 +31,29 @@
                 <div class="ai-draft-task">
                     <label for="ai-draft-action">{{ t('what_should_assistant') }}</label>
                     <select id="ai-draft-action">
-                        <option value="improve">Improve my suggestion</option>
-                        <option value="grammar">Correct grammar</option>
-                        <option value="professional">Make it professional</option>
-                        <option value="summary">Summarize my suggestion</option>
-                        <option value="kannada_summary">Summarize in Kannada</option>
-                        <option value="translate_kn">Translate English to Kannada</option>
-                        <option value="translate_en">Translate Kannada to English</option>
-                        <option value="category">Suggest a category</option>
-                        <option value="title">Suggest a title</option>
+                        <option value="improve">{{ t('draft_improve') }}</option>
+                        <option value="grammar">{{ t('draft_grammar') }}</option>
+                        <option value="professional">{{ t('draft_professional') }}</option>
+                        <option value="summary">{{ t('draft_summary') }}</option>
+                        <option value="kannada_summary">{{ t('draft_kannada_summary') }}</option>
+                        <option value="translate_kn">{{ t('draft_translate_kn') }}</option>
+                        <option value="translate_en">{{ t('draft_translate_en') }}</option>
+                        <option value="category">{{ t('draft_category') }}</option>
+                        <option value="title">{{ t('draft_title') }}</option>
                     </select>
                 </div>
                 <div class="ai-draft-task">
-                    <label for="ai-draft-language">Assistant language / ಸಹಾಯಕ ಭಾಷೆ</label>
+                    <label for="ai-draft-language">{{ t('assistant_language') }}</label>
                     <select id="ai-draft-language">
-                        <option value="auto">Auto / ಸ್ವಯಂ</option>
-                        <option value="en">English</option>
-                        <option value="kn">ಕನ್ನಡ</option>
+                        <option value="auto">{{ t('auto_language') }}</option>
+                        <option value="en" {% if language == 'en' %}selected{% endif %}>{{ t('english') }}</option>
+                        <option value="kn" {% if language == 'kn' %}selected{% endif %}>{{ t('kannada') }}</option>
                     </select>
                 </div>
                 <button type="button" class="btn ai-draft-button" id="ai-draft-button">
-                    Get writing help <span>✦</span>
+                    {{ t('draft_button') }} <span>✦</span>
                 </button>
-                <div class="ai-draft-loading" id="ai-draft-loading" hidden>Preparing a draft…</div>
+                <div class="ai-draft-loading" id="ai-draft-loading" hidden>{{ t('draft_loading') }}</div>
                 <div class="ai-draft-notice" id="ai-draft-notice" hidden></div>
                 <div class="ai-draft-review" id="ai-draft-review" hidden>
                     <div>
@@ -75,7 +75,7 @@
             </div>
             <div class="field">
                 <label for="title">{{ t('suggestion_title') }}</label>
-                <input type="text" id="title" name="title" placeholder="A clear title for your suggestion" maxlength="150" required>
+                <input type="text" id="title" name="title" placeholder="{{ t('title_placeholder') }}" maxlength="150" required>
             </div>
             <div class="field">
                 <label for="category">{{ t('suggestion_category') }}</label>
@@ -105,9 +105,9 @@
     <aside class="info-card">
         <span class="eyebrow">{{ t('what_next') }}</span>
         <ol>
-            <li><span>1</span><div><strong>{{ t('submitted') }}</strong><p>We securely record your suggestion.</p></div></li>
-            <li><span>2</span><div><strong>{{ t('reviewed') }}</strong><p>A local team assesses the request.</p></div></li>
-            <li><span>3</span><div><strong>{{ t('updated') }}</strong><p>Track progress with your tracking ID.</p></div></li>
+            <li><span>1</span><div><strong>{{ t('submitted') }}</strong><p>{{ t('process_record') }}</p></div></li>
+            <li><span>2</span><div><strong>{{ t('reviewed') }}</strong><p>{{ t('process_assess') }}</p></div></li>
+            <li><span>3</span><div><strong>{{ t('updated') }}</strong><p>{{ t('process_track') }}</p></div></li>
         </ol>
     </aside>
 </section>
@@ -130,49 +130,104 @@ document.addEventListener('DOMContentLoaded', () => {
     const applyDraft = document.getElementById('ai-draft-apply');
     const discardDraft = document.getElementById('ai-draft-discard');
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+    let recommendedCategoryValue = 'Other';
+    const categoryLabels = {
+        'Roads': {{ translate_category('Roads', 'en')|tojson }},
+        'Roads and Infrastructure': {{ translate_category('Roads and Infrastructure', 'en')|tojson }},
+        'Water Supply': {{ translate_category('Water Supply', 'en')|tojson }},
+        'Drainage': {{ translate_category('Drainage', 'en')|tojson }},
+        'Electricity and Streetlights': {{ translate_category('Electricity and Streetlights', 'en')|tojson }},
+        'Garbage Collection': {{ translate_category('Garbage Collection', 'en')|tojson }},
+        'Sanitation': {{ translate_category('Sanitation', 'en')|tojson }},
+        'Public Safety': {{ translate_category('Public Safety', 'en')|tojson }},
+        'Other': {{ translate_category('Other', 'en')|tojson }}
+    };
+    const kannadaCategoryLabels = {
+        'Roads': {{ translate_category('Roads', 'kn')|tojson }},
+        'Roads and Infrastructure': {{ translate_category('Roads and Infrastructure', 'kn')|tojson }},
+        'Water Supply': {{ translate_category('Water Supply', 'kn')|tojson }},
+        'Drainage': {{ translate_category('Drainage', 'kn')|tojson }},
+        'Electricity and Streetlights': {{ translate_category('Electricity and Streetlights', 'kn')|tojson }},
+        'Garbage Collection': {{ translate_category('Garbage Collection', 'kn')|tojson }},
+        'Sanitation': {{ translate_category('Sanitation', 'kn')|tojson }},
+        'Public Safety': {{ translate_category('Public Safety', 'kn')|tojson }},
+        'Other': {{ translate_category('Other', 'kn')|tojson }}
+    };
 
     const draftLabels = {
         en: {
-            intro: 'Describe the problem in simple words. You will review every AI suggestion before submitting.',
-            actionLabel: 'What should the assistant do?',
-            improve: 'Improve my suggestion',
-            grammar: 'Correct grammar',
-            professional: 'Make it professional',
-            summary: 'Summarize my suggestion',
-            kannadaSummary: 'Summarize in Kannada',
-            translateKn: 'Translate English to Kannada',
-            translateEn: 'Translate Kannada to English',
-            category: 'Suggest a category',
-            title: 'Suggest a title',
-            button: 'Get writing help',
-            loading: 'Preparing a draft…',
-            preview: 'AI draft preview',
-            suggestedTitle: 'Suggested title',
-            suggestedCategory: 'Suggested category',
-            suggestedDescription: 'Suggested description',
-            keep: 'Keep original',
-            apply: 'Apply AI draft',
+            intro: {{ t('ai_draft_intro', 'en')|tojson }},
+            actionLabel: {{ t('what_should_assistant', 'en')|tojson }},
+            improve: {{ t('draft_improve', 'en')|tojson }},
+            grammar: {{ t('draft_grammar', 'en')|tojson }},
+            professional: {{ t('draft_professional', 'en')|tojson }},
+            summary: {{ t('draft_summary', 'en')|tojson }},
+            kannadaSummary: {{ t('draft_kannada_summary', 'en')|tojson }},
+            translateKn: {{ t('draft_translate_kn', 'en')|tojson }},
+            translateEn: {{ t('draft_translate_en', 'en')|tojson }},
+            category: {{ t('draft_category', 'en')|tojson }},
+            title: {{ t('draft_title', 'en')|tojson }},
+            button: {{ t('draft_button', 'en')|tojson }},
+            loading: {{ t('draft_loading', 'en')|tojson }},
+            preview: {{ t('ai_preview', 'en')|tojson }},
+            suggestedTitle: {{ t('suggested_title', 'en')|tojson }},
+            suggestedCategory: {{ t('suggested_category', 'en')|tojson }},
+            suggestedDescription: {{ t('suggested_description', 'en')|tojson }},
+            keep: {{ t('keep_original', 'en')|tojson }},
+            apply: {{ t('apply_ai_draft', 'en')|tojson }},
+            emptyDescription: {{ t('draft_empty_description', 'en')|tojson }},
+            invalidResponse: {{ t('draft_invalid_response', 'en')|tojson }},
+            unavailable: {{ t('draft_unavailable', 'en')|tojson }},
+            summaryPrefix: {{ t('draft_summary_prefix', 'en')|tojson }},
+            missingPrefix: {{ t('draft_missing_prefix', 'en')|tojson }},
+            noMissing: {{ t('draft_no_missing', 'en')|tojson }},
+            priorityPrefix: {{ t('draft_priority_prefix', 'en')|tojson }},
+            priorityUnavailable: {{ t('draft_priority_unavailable', 'en')|tojson }},
+            staffAssess: {{ t('draft_staff_assess', 'en')|tojson }},
+            configurationMissing: {{ t('draft_configuration_missing', 'en')|tojson }},
+            offline: {{ t('draft_offline', 'en')|tojson }},
+            generated: {{ t('draft_generated', 'en')|tojson }},
+            notApplied: {{ t('draft_not_applied', 'en')|tojson }},
+            applied: {{ t('draft_applied', 'en')|tojson }},
+            originalKept: {{ t('draft_original_kept', 'en')|tojson }},
+            connectionError: {{ t('draft_connect_error', 'en')|tojson }},
         },
         kn: {
-            intro: 'ಸಮಸ್ಯೆಯನ್ನು ಸರಳ ಮಾತುಗಳಲ್ಲಿ ವಿವರಿಸಿ. ಸಲ್ಲಿಸುವ ಮೊದಲು ಪ್ರತಿ AI ಸಲಹೆಯನ್ನು ನೀವು ಪರಿಶೀಲಿಸಿ.',
-            actionLabel: 'ಸಹಾಯಕ ಏನು ಮಾಡಬೇಕು?',
-            improve: 'ಸಲಹೆಯನ್ನು ಸುಧಾರಿಸಿ',
-            grammar: 'ವ್ಯಾಕರಣ ಮತ್ತು ಕಾಗುಣಿತ ಸರಿಪಡಿಸಿ',
-            professional: 'ವೃತ್ತಿಪರವಾಗಿ ಬರೆಯಿರಿ',
-            summary: 'ಸಲಹೆಯನ್ನು ಸಂಕ್ಷಿಪ್ತಗೊಳಿಸಿ',
-            kannadaSummary: 'ಕನ್ನಡದಲ್ಲಿ ಸಂಕ್ಷೇಪಿಸಿ',
-            translateKn: 'ಇಂಗ್ಲಿಷ್‌ನಿಂದ ಕನ್ನಡಕ್ಕೆ ಅನುವಾದಿಸಿ',
-            translateEn: 'ಕನ್ನಡದಿಂದ ಇಂಗ್ಲಿಷ್‌ಗೆ ಅನುವಾದಿಸಿ',
-            category: 'ವರ್ಗವನ್ನು ಸೂಚಿಸಿ',
-            title: 'ಶೀರ್ಷಿಕೆಯನ್ನು ಸೂಚಿಸಿ',
-            button: 'ಬರವಣಿಗೆ ಸಹಾಯ ಪಡೆಯಿರಿ',
-            loading: 'ಕರಡು ತಯಾರಿಸುತ್ತಿದೆ…',
-            preview: 'AI ಕರಡು ಮುನ್ನೋಟ',
-            suggestedTitle: 'ಸೂಚಿಸಿದ ಶೀರ್ಷಿಕೆ',
-            suggestedCategory: 'ಸೂಚಿಸಿದ ವರ್ಗ',
-            suggestedDescription: 'ಸೂಚಿಸಿದ ವಿವರಣೆ',
-            keep: 'ಮೂಲ ಪಠ್ಯ ಉಳಿಸಿ',
-            apply: 'AI ಕರಡು ಅನ್ವಯಿಸಿ',
+            intro: {{ t('ai_draft_intro', 'kn')|tojson }},
+            actionLabel: {{ t('what_should_assistant', 'kn')|tojson }},
+            improve: {{ t('draft_improve', 'kn')|tojson }},
+            grammar: {{ t('draft_grammar', 'kn')|tojson }},
+            professional: {{ t('draft_professional', 'kn')|tojson }},
+            summary: {{ t('draft_summary', 'kn')|tojson }},
+            kannadaSummary: {{ t('draft_kannada_summary', 'kn')|tojson }},
+            translateKn: {{ t('draft_translate_kn', 'kn')|tojson }},
+            translateEn: {{ t('draft_translate_en', 'kn')|tojson }},
+            category: {{ t('draft_category', 'kn')|tojson }},
+            title: {{ t('draft_title', 'kn')|tojson }},
+            button: {{ t('draft_button', 'kn')|tojson }},
+            loading: {{ t('draft_loading', 'kn')|tojson }},
+            preview: {{ t('ai_preview', 'kn')|tojson }},
+            suggestedTitle: {{ t('suggested_title', 'kn')|tojson }},
+            suggestedCategory: {{ t('suggested_category', 'kn')|tojson }},
+            suggestedDescription: {{ t('suggested_description', 'kn')|tojson }},
+            keep: {{ t('keep_original', 'kn')|tojson }},
+            apply: {{ t('apply_ai_draft', 'kn')|tojson }},
+            emptyDescription: {{ t('draft_empty_description', 'kn')|tojson }},
+            invalidResponse: {{ t('draft_invalid_response', 'kn')|tojson }},
+            unavailable: {{ t('draft_unavailable', 'kn')|tojson }},
+            summaryPrefix: {{ t('draft_summary_prefix', 'kn')|tojson }},
+            missingPrefix: {{ t('draft_missing_prefix', 'kn')|tojson }},
+            noMissing: {{ t('draft_no_missing', 'kn')|tojson }},
+            priorityPrefix: {{ t('draft_priority_prefix', 'kn')|tojson }},
+            priorityUnavailable: {{ t('draft_priority_unavailable', 'kn')|tojson }},
+            staffAssess: {{ t('draft_staff_assess', 'kn')|tojson }},
+            configurationMissing: {{ t('draft_configuration_missing', 'kn')|tojson }},
+            offline: {{ t('draft_offline', 'kn')|tojson }},
+            generated: {{ t('draft_generated', 'kn')|tojson }},
+            notApplied: {{ t('draft_not_applied', 'kn')|tojson }},
+            applied: {{ t('draft_applied', 'kn')|tojson }},
+            originalKept: {{ t('draft_original_kept', 'kn')|tojson }},
+            connectionError: {{ t('draft_connect_error', 'kn')|tojson }},
         }
     };
 
@@ -207,9 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const text = description.value.trim();
         notice.hidden = true;
         if (!text) {
-            notice.textContent = draftLanguage.value === 'kn'
-                ? 'AI ಬಳಸುವ ಮೊದಲು ಸಮಸ್ಯೆಯನ್ನು ವಿವರಿಸಿ.'
-                : 'Please describe the issue before using AI.';
+            notice.textContent = draftLabels[draftLanguage.value === 'kn' ? 'kn' : 'en'].emptyDescription;
             notice.hidden = false;
             review.hidden = true;
             description.focus();
@@ -237,47 +290,44 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 data = await response.json();
             } catch {
-                throw new Error('The writing assistant returned an invalid response. Please retry.');
+                throw new Error(draftLabels[draftLanguage.value === 'kn' ? 'kn' : 'en'].invalidResponse);
             }
-            if (!response.ok) throw new Error(data.error || 'Unable to create a draft.');
+            if (!response.ok) throw new Error(data.error || draftLabels[draftLanguage.value === 'kn' ? 'kn' : 'en'].unavailable);
 
             previewTitle.value = data.title || '';
-            previewCategory.value = data.category || 'Other';
+            recommendedCategoryValue = data.category || 'Other';
+            const labels = draftLabels[draftLanguage.value === 'kn' ? 'kn' : 'en'];
+            const localizedCategories = draftLanguage.value === 'kn'
+                ? kannadaCategoryLabels
+                : categoryLabels;
+            previewCategory.value = localizedCategories[recommendedCategoryValue] || recommendedCategoryValue;
             previewDescription.value = data.description || text;
             const isKannada = draftLanguage.value === 'kn';
-            previewSummary.textContent = (isKannada ? 'ಸಾರಾಂಶ: ' : 'Summary: ') + (data.summary || text);
-            previewMissing.textContent = (isKannada ? 'ಕಳೆದುಹೋಗಿರುವ ವಿವರಗಳು: ' : 'Missing details: ') + (
+            previewSummary.textContent = labels.summaryPrefix + (data.summary || text);
+            previewMissing.textContent = labels.missingPrefix + (
                 data.missing_details || (isKannada
-                    ? 'ಯಾವುದೇ ಕಳೆದುಹೋಗಿರುವ ವಿವರಗಳು ಕಂಡಬಂದಿಲ್ಲ.'
-                    : 'No missing details were identified.')
+                    ? labels.noMissing
+                    : labels.noMissing)
             );
             review.hidden = false;
             const priorityNotice = data.priority
-                ? ' Recommended priority: ' + data.priority + '. '
+                ? labels.priorityPrefix + data.priority + '. '
                     + (data.priority_reason || '')
-                : ' AI priority recommendation unavailable. '
-                    + (data.priority_reason || 'Staff must assess the issue.');
+                : labels.priorityUnavailable
+                    + (data.priority_reason || labels.staffAssess);
             notice.textContent = (
                 (data.configuration_missing
-                    ? (isKannada
-                        ? 'AI ಸಂರಚನೆ ಅಪೂರ್ಣವಾಗಿದೆ. ಇದು ಸೀಮಿತ ಆಫ್‌ಲೈನ್ ಕರಡು.'
-                        : 'AI configuration is incomplete. This is a limited offline draft.')
+                    ? labels.configurationMissing
                     : data.fallback
-                        ? (isKannada
-                            ? 'AI ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ; ಇದು ಆಫ್‌ಲೈನ್ ಕರಡು.'
-                            : 'The AI service is unavailable; this is an offline draft.')
-                        : (isKannada ? 'AI ಕರಡು ಸಿದ್ಧವಾಗಿದೆ.' : 'AI draft generated.'))
+                        ? labels.offline
+                        : labels.generated)
                 + priorityNotice
-                + (isKannada
-                    ? ' ನೀವು “AI ಕರಡು ಅನ್ವಯಿಸಿ” ಆಯ್ಕೆ ಮಾಡುವವರೆಗೆ ಯಾವುದನ್ನೂ ಬದಲಾಯಿಸಿಲ್ಲ.'
-                    : ' Nothing was changed until you choose Apply AI draft.')
+                + ' ' + labels.notApplied
             );
             notice.hidden = false;
         } catch (error) {
             notice.textContent = error instanceof TypeError
-                ? (draftLanguage.value === 'kn'
-                    ? 'ಬರವಣಿಗೆ ಸಹಾಯಕಕ್ಕೆ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
-                    : 'The writing assistant could not connect. Check your connection and try again.')
+                ? draftLabels[draftLanguage.value === 'kn' ? 'kn' : 'en'].connectionError
                 : error.message;
             notice.hidden = false;
         } finally {
@@ -291,24 +341,20 @@ document.addEventListener('DOMContentLoaded', () => {
             title.value = previewTitle.value;
         }
         if (['improve', 'category'].includes(draftAction.value)) {
-            category.value = previewCategory.value || 'Other';
+            category.value = recommendedCategoryValue || 'Other';
         }
         if (!['category', 'title'].includes(draftAction.value)) {
             description.value = previewDescription.value;
         }
         review.hidden = true;
-        notice.textContent = draftLanguage.value === 'kn'
-            ? 'AI ಕರಡು ಅನ್ವಯಿಸಲಾಗಿದೆ. ಸಲ್ಲಿಸುವ ಮೊದಲು ನೀವು ಮತ್ತೆ ಸಂಪಾದಿಸಬಹುದು.'
-            : 'AI draft applied. You can edit it again before submitting.';
+        notice.textContent = draftLabels[draftLanguage.value === 'kn' ? 'kn' : 'en'].applied;
         notice.hidden = false;
         title.focus();
     });
 
     discardDraft.addEventListener('click', () => {
         review.hidden = true;
-        notice.textContent = draftLanguage.value === 'kn'
-            ? 'ಮೂಲ ಪಠ್ಯ ಉಳಿಸಲಾಗಿದೆ. AI ಬದಲಾವಣೆಗಳನ್ನು ಅನ್ವಯಿಸಲಾಗಿಲ್ಲ.'
-            : 'Original text kept. No AI changes were applied.';
+        notice.textContent = draftLabels[draftLanguage.value === 'kn' ? 'kn' : 'en'].originalKept;
         notice.hidden = false;
         description.focus();
     });

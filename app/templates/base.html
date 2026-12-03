@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#10291f">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{% block title %}Digital Suggestion Box{% endblock %}</title>
+    <title>{% block title %}{{ t('site_title') }}{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -15,17 +15,17 @@
 <body>
     <header class="site-header">
         <div class="nav-shell">
-            <a class="brand" href="{{ url_for('home') }}" aria-label="Digital Suggestion Box home">
+            <a class="brand" href="{{ url_for('home') }}" aria-label="{{ t('brand_home_aria') }}">
                 <span class="brand-mark">C</span>
                 <span>
                     <strong>CivicVoice</strong>
-                    <small>Suggestion Box</small>
+                    <small>{{ t('brand_tagline') }}</small>
                 </span>
             </a>
-            <button class="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">
+            <button class="nav-toggle" type="button" aria-label="{{ t('nav_toggle') }}" aria-expanded="false">
                 <span></span><span></span><span></span>
             </button>
-            <nav class="main-nav" aria-label="Main navigation">
+            <nav class="main-nav" aria-label="{{ t('main_navigation') }}">
                 <a href="{{ url_for('home') }}" class="{% if request.endpoint == 'home' %}active{% endif %}">{{ t('home') }}</a>
                 {% if not current_user.is_authenticated or current_user.role not in ["admin", "staff"] %}
                     <a href="{{ url_for('submit') }}" class="{% if request.endpoint == 'submit' %}active{% endif %}">{{ t('submit') }}</a>
@@ -39,7 +39,7 @@
                         {% if current_user.role == "admin" %}
                             <a href="{{ url_for('activity_log') }}">{{ t('activity') }}</a>
                         {% else %}
-                            <a href="{{ url_for('staff_activity_log') }}">Activity</a>
+                            <a href="{{ url_for('staff_activity_log') }}">{{ t('activity') }}</a>
                         {% endif %}
                     {% endif %}
                     {% if current_user.role == "admin" %}
@@ -70,43 +70,43 @@
     <footer class="site-footer">
         <div class="footer-shell">
             <div><strong>CivicVoice</strong><p>{{ t('footer') }}</p></div>
-            <p>Digital Suggestion Box for Local Governance</p>
+            <p>{{ t('footer_program') }}</p>
         </div>
     </footer>
     {% if not current_user.is_authenticated or current_user.role not in ["admin", "staff"] %}
-    <aside class="ai-chat-widget" id="ai-chat-widget" aria-label="AI civic assistant">
+    <aside class="ai-chat-widget" id="ai-chat-widget" aria-label="{{ t('chat_widget_aria') }}">
         <button class="ai-chat-toggle" id="ai-chat-toggle" type="button" aria-expanded="false">
             <span>✦</span>
-            <strong>AI Civic Assistant</strong>
+            <strong>{{ t('chat_toggle') }}</strong>
         </button>
         <div class="ai-chat-panel" id="ai-chat-panel" hidden>
             <div class="ai-chat-header">
-                <div><span class="ai-status-dot"></span><strong>Civic AI Assistant</strong></div>
+                <div><span class="ai-status-dot"></span><strong>{{ t('chat_heading') }}</strong></div>
                 <div class="ai-chat-header-actions">
-                    <button type="button" id="ai-chat-new" aria-label="Clear conversation" title="Clear conversation">↻</button>
-                    <button type="button" id="ai-chat-close" aria-label="Close assistant" title="Close assistant">×</button>
+                    <button type="button" id="ai-chat-new" aria-label="{{ t('chat_clear') }}" title="{{ t('chat_clear') }}">↻</button>
+                    <button type="button" id="ai-chat-close" aria-label="{{ t('chat_close') }}" title="{{ t('chat_close') }}">×</button>
                 </div>
             </div>
             <div class="ai-chat-language">
-                <label for="ai-chat-language">Assistant language</label>
-                <select id="ai-chat-language" aria-label="Assistant language">
-                    <option value="auto">Auto / ಸ್ವಯಂ</option>
-                    <option value="en">English</option>
-                    <option value="kn">ಕನ್ನಡ</option>
+                <label for="ai-chat-language">{{ t('assistant_language') }}</label>
+                <select id="ai-chat-language" aria-label="{{ t('assistant_language') }}">
+                    <option value="auto">{{ t('auto_language') }}</option>
+                    <option value="en" {% if language == 'en' %}selected{% endif %}>{{ t('english') }}</option>
+                    <option value="kn" {% if language == 'kn' %}selected{% endif %}>{{ t('kannada') }}</option>
                 </select>
             </div>
             <div class="ai-chat-messages" id="ai-chat-messages" aria-live="polite">
                 <div class="ai-message assistant">
-                    Hello! I can help you describe a civic issue or understand how to report roads, water, drainage, garbage and streetlight problems.
+                    {{ t('chat_greeting') }}
                 </div>
             </div>
             <div class="ai-chat-loading" id="ai-chat-loading" hidden>
-                <span></span><span></span><span></span><small id="ai-chat-loading-text">Thinking…</small>
+                <span></span><span></span><span></span><small id="ai-chat-loading-text">{{ t('chat_loading') }}</small>
             </div>
             <form class="ai-chat-form" id="ai-chat-form">
-                <label class="sr-only" for="ai-chat-input">Ask the civic assistant</label>
-                <input id="ai-chat-input" name="message" maxlength="1000" placeholder="Ask about a civic issue..." autocomplete="off" required>
-                <button type="submit" aria-label="Send message"><span id="ai-chat-send-text">Send</span></button>
+                <label class="sr-only" for="ai-chat-input">{{ t('chat_input_label') }}</label>
+                <input id="ai-chat-input" name="message" maxlength="1000" placeholder="{{ t('chat_placeholder') }}" autocomplete="off" required>
+                <button type="submit" aria-label="{{ t('chat_send') }}"><span id="ai-chat-send-text">{{ t('chat_send') }}</span></button>
             </form>
         </div>
     </aside>
@@ -140,34 +140,34 @@
 
             const chatLabels = {
                 en: {
-                    toggle: 'AI Civic Assistant',
-                    heading: 'Civic AI Assistant',
-                    greeting: 'Hello! I can help you describe a civic issue or understand how to submit or track a suggestion.',
-                    placeholder: 'Ask about a civic issue...',
-                    send: 'Send',
-                    loading: 'Thinking…',
-                    clear: 'Clear conversation',
-                    close: 'Close assistant',
-                    reset: 'Hello! This is a new conversation. How can I help with a local civic issue?',
-                    resetError: 'Could not start a new conversation.',
-                    responseError: 'The assistant could not respond. Please try again.',
-                    emptyResponse: 'The assistant returned an empty response.',
-                    connectionError: 'The assistant could not connect. Check your connection and try again.',
+                    toggle: {{ t('chat_toggle', 'en')|tojson }},
+                    heading: {{ t('chat_heading', 'en')|tojson }},
+                    greeting: {{ t('chat_greeting', 'en')|tojson }},
+                    placeholder: {{ t('chat_placeholder', 'en')|tojson }},
+                    send: {{ t('chat_send', 'en')|tojson }},
+                    loading: {{ t('chat_loading', 'en')|tojson }},
+                    clear: {{ t('chat_clear', 'en')|tojson }},
+                    close: {{ t('chat_close', 'en')|tojson }},
+                    reset: {{ t('chat_reset_greeting', 'en')|tojson }},
+                    resetError: {{ t('chat_reset_error', 'en')|tojson }},
+                    responseError: {{ t('chat_response_error', 'en')|tojson }},
+                    emptyResponse: {{ t('chat_empty_response', 'en')|tojson }},
+                    connectionError: {{ t('chat_connection_error', 'en')|tojson }},
                 },
                 kn: {
-                    toggle: 'AI ನಗರಸೇವಾ ಸಹಾಯಕ',
-                    heading: 'ನಗರಸೇವಾ AI ಸಹಾಯಕ',
-                    greeting: 'ನಮಸ್ಕಾರ! ಸ್ಥಳೀಯ ಸಮಸ್ಯೆಯನ್ನು ವಿವರಿಸಲು ಅಥವಾ ಸಲಹೆ ಸಲ್ಲಿಸುವುದು ಮತ್ತು ಸ್ಥಿತಿ ಪರಿಶೀಲಿಸುವುದು ಹೇಗೆಂದು ತಿಳಿಸಲು ನಾನು ಸಹಾಯ ಮಾಡಬಹುದು.',
-                    placeholder: 'ನಗರಸೇವಾ ಸಮಸ್ಯೆಯ ಬಗ್ಗೆ ಕೇಳಿ...',
-                    send: 'ಕಳುಹಿಸಿ',
-                    loading: 'ಉತ್ತರ ತಯಾರಿಸುತ್ತಿದೆ…',
-                    clear: 'ಸಂವಾದವನ್ನು ಅಳಿಸಿ',
-                    close: 'ಸಹಾಯಕವನ್ನು ಮುಚ್ಚಿ',
-                    reset: 'ಇದು ಹೊಸ ಸಂವಾದ. ಸ್ಥಳೀಯ ನಗರಸೇವಾ ಸಮಸ್ಯೆಗೆ ನೀವು ನನಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?',
-                    resetError: 'ಹೊಸ ಸಂವಾದವನ್ನು ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
-                    responseError: 'ಸಹಾಯಕ ಉತ್ತರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
-                    emptyResponse: 'ಸಹಾಯಕ ಖಾಲಿ ಉತ್ತರವನ್ನು ನೀಡಿದ್ದಾರೆ.',
-                    connectionError: 'ಸಹಾಯಕಕ್ಕೆ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+                    toggle: {{ t('chat_toggle', 'kn')|tojson }},
+                    heading: {{ t('chat_heading', 'kn')|tojson }},
+                    greeting: {{ t('chat_greeting', 'kn')|tojson }},
+                    placeholder: {{ t('chat_placeholder', 'kn')|tojson }},
+                    send: {{ t('chat_send', 'kn')|tojson }},
+                    loading: {{ t('chat_loading', 'kn')|tojson }},
+                    clear: {{ t('chat_clear', 'kn')|tojson }},
+                    close: {{ t('chat_close', 'kn')|tojson }},
+                    reset: {{ t('chat_reset_greeting', 'kn')|tojson }},
+                    resetError: {{ t('chat_reset_error', 'kn')|tojson }},
+                    responseError: {{ t('chat_response_error', 'kn')|tojson }},
+                    emptyResponse: {{ t('chat_empty_response', 'kn')|tojson }},
+                    connectionError: {{ t('chat_connection_error', 'kn')|tojson }},
                 }
             };
 
@@ -186,6 +186,7 @@
                 chatSendButton.setAttribute('aria-label', labels.send);
             };
 
+            applyChatLanguage(chatLanguage.value);
             chatLanguage.addEventListener('change', () => {
                 applyChatLanguage(chatLanguage.value);
             });
